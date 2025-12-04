@@ -1,0 +1,3237 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <title>ETF Tool — Dark Tabs (FIFO, Pauschbetrag)</title>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <!-- ===== CSS (Dark, modern) ===== -->
+    <style>
+        :root {
+            --bg: #071018;
+            --card: #0e1b24;
+            --muted: #9fb3c8;
+            --accent: #3ea0ff;
+            --accent-2: #7dd3fc;
+            --success: #2dd4bf;
+            --danger: #fb7185;
+            --text: #e6f0f6;
+            --glass: rgba(255, 255, 255, 0.03);
+            --border: rgba(255, 255, 255, 0.04);
+            --radius: 12px;
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            font-family: Inter, Segoe UI, Arial;
+            background: linear-gradient(180deg, #051018 0%, #071018 100%);
+            color: var(--text);
+            padding: 18px;
+        }
+
+        .app {
+            max-width: 1200px;
+            margin: 0 auto
+        }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px
+        }
+
+        header h1 {
+            font-size: 20px;
+            margin: 0
+        }
+
+        .card {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.01));
+            border: 1px solid var(--border);
+            padding: 14px;
+            border-radius: var(--radius);
+            margin-bottom: 14px
+        }
+
+        .flex {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap
+        }
+
+        .input {
+            background: transparent;
+            border: 1px solid var(--border);
+            padding: 8px 10px;
+            border-radius: 10px;
+            color: var(--text);
+            min-width: 120px
+        }
+
+        .small {
+            color: var(--muted);
+            font-size: 13px
+        }
+
+        button {
+            background: var(--accent);
+            color: #012;
+            padding: 8px 12px;
+            border-radius: 10px;
+            border: 0;
+            cursor: pointer
+        }
+
+        button.ghost {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text)
+        }
+
+        .tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px
+        }
+
+        .tab {
+            padding: 8px 12px;
+            border-radius: 10px;
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--muted);
+            cursor: pointer
+        }
+
+        .tab.active {
+            background: linear-gradient(90deg, var(--glass), rgba(255, 255, 255, 0.01));
+            border-color: var(--border);
+            color: var(--text);
+            box-shadow: 0 6px 18px rgba(2, 6, 23, 0.4)
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+            font-size: 13px
+        }
+
+        th, td {
+            padding: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.02);
+            text-align: left
+        }
+
+        th {
+            background: rgba(255, 255, 255, 0.01);
+            position: sticky;
+            top: 0
+        }
+
+        .modal-back {
+            position: fixed;
+            inset: 0;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 80
+        }
+
+        .modal {
+            background: var(--card);
+            padding: 14px;
+            border-radius: 12px;
+            min-width: 320px;
+            border: 1px solid var(--border);
+            box-shadow: 0 12px 40px rgba(2, 6, 23, 0.7)
+        }
+
+        .error {
+            color: var(--danger);
+            font-size: 13px
+        }
+
+        .success {
+            color: var(--success);
+            font-size: 13px
+        }
+
+        .muted {
+            color: var(--muted);
+            font-size: 13px
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: var(--success);
+            color: white;
+            padding: 16px 24px;
+            border-radius: 8px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+            display: none;
+            z-index: 2000;
+            font-weight: 600;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .toast.active {
+            display: block;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        /* Button Farben */
+        button[data-action="delete"] {
+            color: var(--danger) !important;
+        }
+
+        button[data-action="delete"]:hover {
+            background: rgba(251, 113, 133, 0.1) !important;
+        }
+
+        @media (max-width: 800px) {
+            .tabs {
+                overflow: auto
+            }
+
+            header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 8px
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <header>
+        <h1>ETF FIFO & Pauschbetrag Tool — Dark Tabs</h1>
+        <div class="small">Modern · FIFO · Jahresfreibetrag · CSV · Charts</div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="tabs card" id="tabsNav">
+        <button class="tab active" data-tab="dashboard">Dashboard</button>
+        <button class="tab active" data-tab="etfs">ETFs</button>
+        <button class="tab" data-tab="transactions">Transaktionen</button>
+        <button class="tab" data-tab="allowance">Pauschbetrag</button>
+        <button class="tab" data-tab="tax">Steuern</button>
+        <button class="tab" data-tab="charts">Rendite & Prognose</button>
+        <button class="tab" data-tab="savings-plan">Sparplan-Simulator</button>
+        <button class="tab" data-tab="csv">CSV</button>
+    </nav>
+
+    <!-- Tab contents -->
+    <main id="tabContents">
+
+        <!-- Dashboard tab -->
+        <section id="tab-dashboard" class="card">
+            <h2>📊 Dashboard - Übersicht</h2>
+
+            <!-- Kennzahlen Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px;">
+
+                <!-- Gesamtwert -->
+                <div class="card"
+                     style="background: linear-gradient(135deg, rgba(62, 160, 255, 0.1), rgba(62, 160, 255, 0.05)); border: 1px solid rgba(62, 160, 255, 0.3);">
+                    <div class="small" style="color: var(--muted); margin-bottom: 6px;">💼 Gesamtdepotwert</div>
+                    <div id="dashTotalValue" style="font-size: 28px; font-weight: 700; color: var(--accent);">0,00 €
+                    </div>
+                </div>
+
+                <!-- Investiert -->
+                <div class="card"
+                     style="background: linear-gradient(135deg, rgba(125, 211, 252, 0.1), rgba(125, 211, 252, 0.05)); border: 1px solid rgba(125, 211, 252, 0.3);">
+                    <div class="small" style="color: var(--muted); margin-bottom: 6px;">💰 Gesamt investiert</div>
+                    <div id="dashTotalInvested" style="font-size: 28px; font-weight: 700; color: var(--accent-2);">0,00
+                        €
+                    </div>
+                </div>
+
+                <!-- Rendite -->
+                <div class="card" id="dashProfitCard"
+                     style="background: linear-gradient(135deg, rgba(45, 212, 191, 0.1), rgba(45, 212, 191, 0.05)); border: 1px solid rgba(45, 212, 191, 0.3);">
+                    <div class="small" style="color: var(--muted); margin-bottom: 6px;">📈 Unrealisierte Rendite</div>
+                    <div id="dashTotalProfit" style="font-size: 28px; font-weight: 700; color: var(--success);">+0,00
+                        €
+                    </div>
+                    <div id="dashTotalProfitPercent" class="small" style="font-weight: 600; margin-top: 4px;">+0,00%
+                    </div>
+                </div>
+
+                <!-- Freibetrag -->
+                <div class="card" id="dashAllowanceCard"
+                     style="background: linear-gradient(135deg, rgba(251, 191, 36, 0.1), rgba(251, 191, 36, 0.05)); border: 1px solid rgba(251, 191, 36, 0.3);">
+                    <div class="small" style="color: var(--muted); margin-bottom: 6px;">🎯 Freibetrag 2025</div>
+                    <div id="dashAllowance" style="font-size: 28px; font-weight: 700; color: #fbbf24;">0 €</div>
+                    <div id="dashAllowanceHint" class="small" style="margin-top: 4px;">von 0 € verfügbar</div>
+                </div>
+
+            </div>
+
+            <!-- Warnung bei ungenutztem Freibetrag -->
+            <div id="dashAllowanceWarning" style="display: none;" class="card"
+                 style="background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.3); padding: 12px; margin-bottom: 20px;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div style="font-size: 32px;">⚠️</div>
+                    <div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">Freibetrag noch nicht genutzt!</div>
+                        <div class="small">Es ist Dezember und Sie haben noch <strong id="dashWarningAmount">0
+                            €</strong> Freibetrag übrig.
+                            Nutzen Sie den Pauschbetrag-Tab, um steuerfrei zu verkaufen!
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ETF Performance -->
+            <div class="card" style="background: rgba(255,255,255,0.01);">
+                <h3 style="margin-bottom: 12px;">🏆 ETF Performance</h3>
+                <table id="dashPerformanceTable" style="width: 100%;">
+                    <thead>
+                    <tr>
+                        <th>ETF</th>
+                        <th>Anteile</th>
+                        <th>Wert (€)</th>
+                        <th>Investiert (€)</th>
+                        <th>Rendite (€)</th>
+                        <th>Rendite (%)</th>
+                    </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <!-- Schnellaktionen -->
+            <div style="margin-top: 20px;">
+                <h3 style="margin-bottom: 12px;">⚡ Schnellaktionen</h3>
+                <div class="flex">
+                    <button onclick="openTab('etfs')" class="ghost">➕ ETF hinzufügen</button>
+                    <button onclick="openTab('transactions')" class="ghost">💸 Transaktion erfassen</button>
+                    <button onclick="openTab('allowance')" class="ghost">🎯 Freibetrag nutzen</button>
+                    <button onclick="openTab('charts')" class="ghost">📊 Charts anzeigen</button>
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- ETFs tab -->
+        <section id="tab-etfs" class="card">
+            <h2>ETF Verwaltung</h2>
+
+            <!-- NEU: Steuereinstellungen -->
+            <div class="card" style="background: rgba(255,255,255,0.01); margin-bottom: 14px;">
+                <h3 style="font-size: 14px; margin-bottom: 8px;">Steuereinstellungen</h3>
+                <div class="flex">
+                    <div>
+                        <label class="small">Kapitalertragsteuer (%)</label>
+                        <input id="taxRate" class="input" type="number" step="0.1" value="25" style="width: 100px;"/>
+                    </div>
+                    <div>
+                        <label class="small">Solidaritätszuschlag (%)</label>
+                        <input id="soli" class="input" type="number" step="0.1" value="5.5" style="width: 100px;"/>
+                    </div>
+                    <div>
+                        <label class="small">Kirchensteuer (%)</label>
+                        <input id="church" class="input" type="number" step="0.1" value="0" style="width: 100px;"/>
+                    </div>
+                    <div class="muted" style="align-self: flex-end;">
+                        Gesamt: <span id="totalTaxDisplay">26.375%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bestehender ETF-Hinzufügen-Bereich -->
+            <div class="flex" style="align-items:center">
+                <input id="etfName" class="input" placeholder="ETF Name (z.B. MSCI World)"/>
+                <input id="etfPrice" class="input" type="number" step="0.01" placeholder="Aktueller Kurs (€)"/>
+                <input id="etfAllowance" class="input" type="number" step="0.01" placeholder="Jährlicher Freibetrag (€)"
+                       value="1000"/>
+                <button id="addEtfBtn">ETF hinzufügen</button>
+                <div class="muted">Änderungen wirken sofort</div>
+            </div>
+            <div id="etfAddError" class="error"></div>
+
+            <div style="margin-top:12px">
+                <h3>ETFs</h3>
+                <table id="etfListTable">
+                    <thead>
+                    <tr>
+                        <th>ETF</th>
+                        <th>Akt. Kurs</th>
+                        <th>Freibetrag (€)</th>
+                        <th>Bestand</th>
+                        <th>Aktionen</th>
+                    </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Transactions tab -->
+        <section id="tab-transactions" class="card" style="display:none">
+            <h2>Transaktionen (Käufe & Verkäufe)</h2>
+            <div class="flex" style="margin-bottom:8px">
+                <select id="transEtfSelect" class="input"></select>
+                <button id="addBuyBtn" class="ghost">Kauf hinzufügen</button>
+                <button id="addSellBtn" class="ghost">Verkauf hinzufügen</button>
+                <div class="muted">Benutze Modals für Eingabe</div>
+            </div>
+
+            <div id="transactionsArea">
+                <!-- Käufe werden hier pro ETF gruppiert angezeigt -->
+            </div>
+        </section>
+
+
+        <!-- Allowance tab -->
+        <section id="tab-allowance" class="card" style="display:none">
+            <h2>Pauschbetrag optimal nutzen</h2>
+
+            <!-- ========== Kurze Erklärung ========== -->
+            <div class="card"
+                 style="background: rgba(62, 160, 255, 0.05); border: 1px solid rgba(62, 160, 255, 0.2); margin-bottom: 14px;">
+                <h3 style="font-size: 14px; margin-bottom: 8px;">💡 Was macht diese Funktion?</h3>
+                <div class="muted" style="line-height: 1.6;">
+                    <p style="margin-bottom: 8px;">
+                        Berechnet, wie viele ETF-Anteile Sie verkaufen müssen, um Ihren verbleibenden
+                        Steuerfreibetrag optimal auszunutzen – <strong>ohne Steuern zu zahlen!</strong>
+                    </p>
+                    <button id="toggleDetailedExplanation" class="ghost" style="padding: 6px 12px; font-size: 13px;">
+                        📖 Ausführliche Erklärung anzeigen
+                    </button>
+                </div>
+            </div>
+
+            <!-- ========== Ausführliche Erklärung (aufklappbar) ========== -->
+            <div id="detailedExplanation" class="card"
+                 style="display: none; background: rgba(255,255,255,0.02); margin-bottom: 14px; max-height: 600px; overflow-y: auto;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h3 style="font-size: 16px; margin: 0;">📚 Freibetrag / Sparerpauschbetrag - Ausführlich erklärt</h3>
+                    <button id="closeDetailedExplanation" class="ghost" style="padding: 4px 8px; font-size: 12px;">✕
+                        Schließen
+                    </button>
+                </div>
+
+                <!-- Grundverständnis -->
+                <div class="card" style="background: rgba(45, 212, 191, 0.1); padding: 12px; margin-bottom: 12px;">
+                    <h4 style="margin-bottom: 8px;">✅ Grundverständnis</h4>
+                    <p style="margin-bottom: 8px; line-height: 1.6;">
+                        Wenn Sie einen <strong>Freibetrag von 1.000 €</strong> haben, bedeutet das:
+                    </p>
+                    <div style="background: rgba(45, 212, 191, 0.15); padding: 10px; border-radius: 6px; font-weight: 600;">
+                        Sie zahlen auf die ersten 1.000 € Gewinn/Rendite KEINE Steuern!
+                    </div>
+                </div>
+
+                <!-- Freibeträge in Deutschland -->
+                <div style="margin-bottom: 14px;">
+                    <h4 style="margin-bottom: 8px;">📊 Freibeträge in Deutschland (2024)</h4>
+                    <table style="width: 100%; font-size: 13px;">
+                        <thead>
+                        <tr style="background: rgba(255,255,255,0.03);">
+                            <th style="padding: 8px;">Status</th>
+                            <th style="padding: 8px;">Freibetrag pro Jahr</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td style="padding: 8px;">Einzelperson</td>
+                            <td style="padding: 8px; font-weight: 600;">1.000 €</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px;">Verheiratete (gemeinsam)</td>
+                            <td style="padding: 8px; font-weight: 600;">2.000 €</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <!-- Beispiel-Rechnungen -->
+                <div style="margin-bottom: 14px;">
+                    <h4 style="margin-bottom: 8px;">💰 Beispiel-Rechnungen</h4>
+
+                    <!-- Szenario 1 -->
+                    <div class="card" style="background: rgba(45, 212, 191, 0.05); padding: 12px; margin-bottom: 10px;">
+                        <div style="font-weight: 600; margin-bottom: 8px; color: var(--success);">Szenario 1: Gewinn
+                            UNTER dem Freibetrag ✅
+                        </div>
+                        <pre style="background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px; font-size: 12px; overflow-x: auto; line-height: 1.5; margin: 0;">Kauf:     10 Anteile à 80 €  = 800 €
+Verkauf:  10 Anteile à 180 € = 1.800 €
+
+Gewinn:   1.800 € - 800 € = 1.000 €
+Freibetrag: 1.000 €
+
+Steuerpflichtiger Gewinn: 1.000 € - 1.000 € = 0 €
+Steuern: 0 € ✅</pre>
+                        <div class="small" style="color: var(--success); margin-top: 8px;">→ Sie zahlen KEINE Steuern!
+                        </div>
+                    </div>
+
+                    <!-- Szenario 2 -->
+                    <div class="card"
+                         style="background: rgba(251, 113, 133, 0.05); padding: 12px; margin-bottom: 10px;">
+                        <div style="font-weight: 600; margin-bottom: 8px; color: var(--danger);">Szenario 2: Gewinn ÜBER
+                            dem Freibetrag ⚠️
+                        </div>
+                        <pre style="background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px; font-size: 12px; overflow-x: auto; line-height: 1.5; margin: 0;">Kauf:     20 Anteile à 80 €  = 1.600 €
+Verkauf:  20 Anteile à 180 € = 3.600 €
+
+Gewinn:   3.600 € - 1.600 € = 2.000 €
+Freibetrag: 1.000 €
+
+Steuerpflichtiger Gewinn: 2.000 € - 1.000 € = 1.000 €
+Steuern (26,375%): 1.000 € × 0,26375 = 263,75 € ❌</pre>
+                        <div class="small" style="color: var(--danger); margin-top: 8px;">→ Sie zahlen nur auf 1.000 €
+                            Steuern, nicht auf die vollen 2.000 €!
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Was macht das Tool -->
+                <div class="card" style="background: rgba(62, 160, 255, 0.05); padding: 12px; margin-bottom: 14px;">
+                    <h4 style="margin-bottom: 8px;">🎯 Was macht das Tool?</h4>
+                    <p style="margin-bottom: 8px; line-height: 1.6;">
+                        Das Tool berechnet <strong>genau</strong>, wie viele Anteile Sie verkaufen müssen,
+                        um <strong>exakt</strong> den Freibetrag auszunutzen:
+                    </p>
+                    <pre style="background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px; font-size: 12px; overflow-x: auto; line-height: 1.5; margin: 0;">Situation:
+- Freibetrag: 1.000 €
+- Bereits genutzt: 400 € (durch frühere Verkäufe)
+- Verbleibend: 600 €
+
+Ihre Käufe (FIFO):
+1. 10 Anteile à 80 € (Einstand)
+2. 15 Anteile à 90 € (Einstand)
+
+Aktueller Kurs: 105 €
+
+Berechnung:
+- Kauf 1: Gewinn pro Anteil = 105 € - 80 € = 25 €
+  → Um 600 € zu erreichen: 600 € ÷ 25 € = 24 Anteile
+  → Aber nur 10 verfügbar!
+  → Verkaufe alle 10 → Gewinn: 10 × 25 € = 250 €
+
+- Noch benötigt: 600 € - 250 € = 350 €
+
+- Kauf 2: Gewinn pro Anteil = 105 € - 90 € = 15 €
+  → Um 350 € zu erreichen: 350 € ÷ 15 € = 23,33 Anteile
+
+Ergebnis:
+→ Verkaufe 10 Anteile aus Kauf 1
+→ Verkaufe 23,33 Anteile aus Kauf 2
+→ Gesamt: 33,33 Anteile
+→ Gewinn: exakt 600 €
+→ Steuern: 0 € ✅</pre>
+                </div>
+                <!-- Wichtige Punkte -->
+                <div style="margin-bottom: 14px;">
+                    <h4 style="margin-bottom: 8px;">🔑 Wichtige Punkte</h4>
+
+                    <div class="card" style="background: rgba(255,255,255,0.01); padding: 10px; margin-bottom: 8px;">
+                        <div style="font-weight: 600; margin-bottom: 6px;">1. Freibetrag gilt PRO JAHR</div>
+                        <pre style="background: rgba(0,0,0,0.2); padding: 8px; border-radius: 4px; font-size: 12px; margin: 0;">2024: 1.000 € steuerfrei
+2025: 1.000 € steuerfrei
+2026: 1.000 € steuerfrei
+...</pre>
+                    </div>
+
+                    <div class="card" style="background: rgba(255,255,255,0.01); padding: 10px; margin-bottom: 8px;">
+                        <div style="font-weight: 600; margin-bottom: 6px;">2. Freibetrag gilt für ALLE Kapitalerträge
+                        </div>
+                        <ul style="margin: 6px 0 0 20px; font-size: 13px; line-height: 1.6;">
+                            <li>ETF-Gewinne</li>
+                            <li>Aktien-Gewinne</li>
+                            <li>Dividenden</li>
+                            <li>Zinsen</li>
+                            <li>etc.</li>
+                        </ul>
+                        <div class="small" style="margin-top: 6px; color: var(--danger);">→ Alles zusammen darf max.
+                            1.000 € sein!
+                        </div>
+                    </div>
+
+                    <div class="card"
+                         style="background: rgba(251, 113, 133, 0.05); padding: 10px; border: 1px solid rgba(251, 113, 133, 0.2);">
+                        <div style="font-weight: 600; margin-bottom: 6px; color: var(--danger);">3. Was passiert wenn
+                            Sie NICHTS verkaufen?
+                        </div>
+                        <div style="font-size: 13px; line-height: 1.6;">
+                            Freibetrag verfällt am 31.12. des Jahres!<br>
+                            <span style="color: var(--danger); font-weight: 600;">→ Nicht genutzter Freibetrag = verschenktes Geld!</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Strategie -->
+                <div class="card" style="background: rgba(45, 212, 191, 0.05); padding: 12px; margin-bottom: 14px;">
+                    <h4 style="margin-bottom: 8px;">💡 Strategie: Freibetrag optimal nutzen</h4>
+                    <div style="font-weight: 600; margin-bottom: 8px;">Jedes Jahr im Dezember:</div>
+                    <ol style="margin: 0 0 12px 20px; font-size: 13px; line-height: 1.8;">
+                        <li><strong>Prüfen:</strong> Wie viel Freibetrag ist noch übrig?</li>
+                        <li><strong>Berechnen:</strong> Wie viele Anteile muss ich verkaufen?</li>
+                        <li><strong>Verkaufen:</strong> Genau diese Anzahl</li>
+                        <li><strong>Sofort zurückkaufen:</strong> Am nächsten Tag (wenn gewünscht)</li>
+                    </ol>
+
+                    <div style="background: rgba(45, 212, 191, 0.1); padding: 10px; border-radius: 6px;">
+                        <div style="font-weight: 600; margin-bottom: 6px;">Vorteil:</div>
+                        <pre style="background: rgba(0,0,0,0.2); padding: 8px; border-radius: 4px; font-size: 12px; margin: 0;">Vorher:  Einstand 80 €, Wert 105 €
+Verkauf: Gewinn 25 € (steuerfrei!)
+Rückkauf: Neuer Einstand 105 €
+
+→ Beim nächsten Verkauf ist der Gewinn kleiner
+→ Weniger Steuern in der Zukunft!</pre>
+                    </div>
+                </div>
+
+                <!-- Steuerberechnung -->
+                <div style="margin-bottom: 14px;">
+                    <h4 style="margin-bottom: 8px;">📊 Steuerberechnung im Detail</h4>
+                    <pre style="background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px; font-size: 12px; overflow-x: auto; line-height: 1.5; margin: 0;">Kapitalertragsteuer:    25,00%
+Solidaritätszuschlag:   5,5% von 25% = 1,375%
+Kirchensteuer (opt.):   9% von 25% = 2,25%
+
+Gesamt: 25% + 1,375% + 2,25% = 26,375%</pre>
+                    <div class="small" style="margin-top: 8px;">
+                        <strong>Ohne Kirchensteuer:</strong> 26,375%<br>
+                        <strong>Mit Kirchensteuer:</strong> 27,995%
+                    </div>
+                </div>
+                <!-- Zusammenfassung -->
+                <div style="margin-bottom: 14px;">
+                    <h4 style="margin-bottom: 8px;">✅ Zusammenfassung</h4>
+                    <table style="width: 100%; font-size: 13px;">
+                        <thead>
+                        <tr style="background: rgba(255,255,255,0.03);">
+                            <th style="padding: 8px; text-align: left;">Frage</th>
+                            <th style="padding: 8px; text-align: left;">Antwort</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td style="padding: 8px;">Freibetrag = 1.000 €</td>
+                            <td style="padding: 8px; color: var(--success);">✅ Ja, auf 1.000 € Gewinn zahlen Sie 0 €
+                                Steuern
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px;">Gilt für alle Gewinne?</td>
+                            <td style="padding: 8px; color: var(--success);">✅ Ja, ETFs, Aktien, Dividenden, Zinsen</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px;">Pro Jahr?</td>
+                            <td style="padding: 8px; color: var(--success);">✅ Ja, jedes Jahr neu</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px;">Verfällt er?</td>
+                            <td style="padding: 8px; color: var(--success);">✅ Ja, am 31.12.</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px;">Kann ich ihn übertragen?</td>
+                            <td style="padding: 8px; color: var(--danger);">❌ Nein, nicht ins nächste Jahr</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px;">Lohnt es sich?</td>
+                            <td style="padding: 8px; color: var(--success);">✅ Ja! Bei 1.000 € sparen Sie ~264 €
+                                Steuern
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Was das Tool macht -->
+                <div class="card"
+                     style="background: rgba(62, 160, 255, 0.05); padding: 12px; border: 1px solid rgba(62, 160, 255, 0.2);">
+                    <h4 style="margin-bottom: 8px;">🎯 Was das Tool macht:</h4>
+                    <pre style="background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px; font-size: 12px; margin: 0;">Input:  "Ich habe noch 600 € Freibetrag übrig"
+Output: "Verkaufe 24,5 Anteile → 600 € Gewinn → 0 € Steuern"
+
+→ Maximale Steuerersparnis ohne Aufwand!</pre>
+                </div>
+
+            </div>
+            <!-- Ende: Ausführliche Erklärung -->
+
+            <!-- ========== Eingabebereich ========== -->
+            <div class="flex" style="margin-top: 8px; align-items: flex-end;">
+                <div>
+                    <label class="small">ETF auswählen</label>
+                    <select id="allowanceEtf" class="input"></select>
+                </div>
+                <div>
+                    <label class="small">Jahr</label>
+                    <input id="allowanceYear" class="input" type="number" value="" placeholder="z.B. 2025"/>
+                </div>
+                <div>
+                    <label class="small">Verkaufskurs (€) - optional</label>
+                    <input id="allowancePrice" class="input" type="number" step="0.01"
+                           placeholder="Leer = aktueller Kurs"/>
+                </div>
+                <button id="allowanceCalcBtn">🔍 Berechnen</button>
+                <button id="allowanceApplyBtn" class="ghost">✅ Verkauf buchen</button>
+            </div>
+
+            <!-- Ergebnis-Bereich -->
+            <div id="allowanceResult" style="margin-top: 14px;"></div>
+            <div id="allowanceMsg" class="muted" style="margin-top: 8px;"></div>
+
+        </section>
+        <!-- Ende: Allowance tab -->
+
+
+        </section>
+
+        <!-- Tax tab -->
+        <section id="tab-tax" class="card" style="display:none">
+            <h2>Jahres-Steuerübersicht</h2>
+            <div class="muted">Pro ETF/Jahr: realisierter Gewinn, genutzter Freibetrag, steuerpflichtig, Steuer</div>
+            <table id="taxTable">
+                <thead>
+                <tr>
+                    <th>ETF</th>
+                    <th>Jahr</th>
+                    <th>Gewinn (€)</th>
+                    <th>Freibetrag genutzt (€)</th>
+                    <th>steuerpfl. (€)</th>
+                    <th>Steuer (€)</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </section>
+
+        <!-- Charts tab -->
+        <section id="tab-charts" class="card" style="display:none">
+            <h2>📊 Rendite & Depot-Prognose</h2>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+
+                <!-- Linke Spalte: Realisierte Gewinne -->
+                <div>
+                    <h3 style="margin-bottom: 12px;">💰 Realisierte Gewinne</h3>
+                    <div class="card" style="background: rgba(255,255,255,0.01); padding: 14px;">
+                        <canvas id="chartRendite" height="200"></canvas>
+                    </div>
+                    <div class="small muted" style="margin-top: 8px; line-height: 1.5;">
+                        Zeigt die realisierten Gewinne aus Verkäufen pro ETF
+                    </div>
+                </div>
+
+                <!-- Rechte Spalte: Depot-Prognose -->
+                <div>
+                    <h3 style="margin-bottom: 12px;">🔮 Depot-Prognose</h3>
+
+                    <!-- Info-Box -->
+                    <div class="card" style="background: rgba(62, 160, 255, 0.05); padding: 10px; margin-bottom: 12px;">
+                        <div class="small" style="line-height: 1.5;">
+                            <strong>Aktueller Depot-Wert:</strong> <span id="currentDepotValue">0,00 €</span><br>
+                            Berechnet die zukünftige Entwicklung mit Zinseszins
+                        </div>
+                    </div>
+
+                    <!-- Eingabefelder mit Labels -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                        <div>
+                            <label class="small">Prognosezeitraum</label>
+                            <input id="forecastYears" class="input" type="number" value="10" min="1" placeholder="10"/>
+                            <div class="small muted" style="margin-top: 2px;">Jahre</div>
+                        </div>
+                        <div>
+                            <label class="small">Erwartete Rendite</label>
+                            <input id="forecastReturn" class="input" type="number" value="7" step="0.1" placeholder="7"/>
+                            <div class="small muted" style="margin-top: 2px;">% pro Jahr</div>
+                        </div>
+                        <div>
+                            <label class="small">Zusätzliche Sparrate</label>
+                            <input id="forecastSavings" class="input" type="number" value="0" step="1" placeholder="0"/>
+                            <div class="small muted" style="margin-top: 2px;">€ pro Monat</div>
+                        </div>
+                    </div>
+
+                    <button id="runForecastBtn" style="width: 100%; margin-bottom: 12px;">📈 Prognose berechnen</button>
+
+                    <div class="card" style="background: rgba(255,255,255,0.01); padding: 14px;">
+                        <canvas id="chartForecast" height="200"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+
+        <!-- Savings Plan Simulator tab -->
+        <section id="tab-savings-plan" class="card" style="display:none">
+            <h2>💰 Sparplan-Simulator</h2>
+
+            <!-- Erklärung -->
+            <div class="card"
+                 style="background: rgba(62, 160, 255, 0.05); border: 1px solid rgba(62, 160, 255, 0.2); margin-bottom: 14px;">
+                <h3 style="font-size: 14px; margin-bottom: 8px;">💡 Was macht diese Funktion?</h3>
+                <div class="muted" style="line-height: 1.6;">
+                    <p style="margin-bottom: 0;">
+                        Simuliert monatliche Käufe über einen Zeitraum und vergleicht verschiedene Strategien.
+                        Sie können auch automatisch Käufe für vergangene Monate generieren lassen!
+                    </p>
+                </div>
+            </div>
+
+            <!-- Eingabebereich -->
+            <div class="card" style="background: rgba(255,255,255,0.01);">
+                <h3 style="margin-bottom: 12px;">⚙️ Sparplan konfigurieren</h3>
+
+                <div class="flex" style="margin-bottom: 14px; align-items: flex-end;">
+                    <div>
+                        <label class="small">ETF auswählen</label>
+                        <select id="spEtf" class="input"></select>
+                    </div>
+                    <div>
+                        <label class="small">Monatliche Sparrate (€)</label>
+                        <input id="spAmount" class="input" type="number" step="0.01" value="500"
+                               placeholder="z.B. 500"/>
+                    </div>
+                    <div>
+                        <label class="small">Startdatum</label>
+                        <input id="spStartDate" class="input" type="date"/>
+                    </div>
+                    <div>
+                        <label class="small">Enddatum</label>
+                        <input id="spEndDate" class="input" type="date"/>
+                    </div>
+                    <div>
+                        <label class="small">Kauftag im Monat</label>
+                        <input id="spDayOfMonth" class="input" type="number" min="1" max="28" value="1"
+                               placeholder="1-28"/>
+                    </div>
+                    <div>
+                        <label class="small">Erwartete Rendite p.a. (%)</label>
+                        <input id="spExpectedReturn" class="input" type="number" step="0.1" value="7"
+                               placeholder="z.B. 7"/>
+                        <div class="small muted" style="margin-top: 4px;">
+                            Historisch: MSCI World ~7%, S&P 500 ~9%, EM ~6%
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex">
+                    <button id="spSimulateBtn">🔍 Simulieren</button>
+                    <button id="spGenerateBtn" class="ghost">✅ Käufe generieren & buchen</button>
+                    <button id="spCompareBtn" class="ghost">📊 Mit Einmalanlage vergleichen</button>
+                </div>
+            </div>
+
+            <!-- Ergebnis-Bereich -->
+            <div id="spResult" style="margin-top: 14px;"></div>
+
+            <!-- Vergleichs-Chart -->
+            <div id="spComparisonArea" style="display: none; margin-top: 20px;">
+                <div class="card" style="background: rgba(255,255,255,0.01);">
+                    <h3 style="margin-bottom: 12px;">📊 Vergleich: Sparplan vs. Einmalanlage</h3>
+                    <canvas id="chartSavingsPlan" height="200"></canvas>
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- CSV tab -->
+        <section id="tab-csv" class="card" style="display:none">
+            <h2>📂 CSV Import/Export</h2>
+
+            <div class="card" style="background: rgba(255,255,255,0.01); margin-bottom: 14px;">
+                <h3 style="margin-bottom: 8px;">📥 Export</h3>
+                <div class="flex">
+                    <button id="exportCsvBtn">💾 Neue CSV erstellen</button>
+                    <button id="exportCsvUpdateBtn" class="ghost">🔄 Bestehende CSV aktualisieren</button>
+                </div>
+                <div class="small muted" style="margin-top: 8px; line-height: 1.5;">
+                    <strong>Neue CSV:</strong> Erstellt eine neue Datei mit allen aktuellen Daten<br>
+                    <strong>Aktualisieren:</strong> Importiert alte CSV, fügt neue Daten hinzu, exportiert wieder
+                </div>
+            </div>
+
+            <div class="card" style="background: rgba(255,255,255,0.01);">
+                <h3 style="margin-bottom: 8px;">📂 Import</h3>
+                <div class="flex">
+                    <input id="importCsvInput" type="file" accept=".csv" style="display:none"/>
+                    <label for="importCsvInput" class="input" style="display:inline-block;cursor:pointer;margin:0">
+                        📂 CSV importieren
+                    </label>
+                    <label class="small muted" style="margin-left: 12px; align-self: center;">
+                        Wählen Sie beim Import: Ersetzen oder Erweitern
+                    </label>
+                </div>
+            </div>
+
+            <div class="card" style="background: rgba(62, 160, 255, 0.05); margin-top: 14px;">
+                <h3 style="font-size: 14px; margin-bottom: 8px;">💡 Workflow-Empfehlung</h3>
+                <div class="small" style="line-height: 1.6;">
+                    <strong>Erstmalig:</strong><br>
+                    1. Daten eingeben → "Neue CSV erstellen" → Speichern als <code>meine_etfs.csv</code><br><br>
+
+                    <strong>Später erweitern:</strong><br>
+                    1. "CSV importieren" → <code>meine_etfs.csv</code> auswählen → "Erweitern" wählen<br>
+                    2. Neue Transaktionen hinzufügen<br>
+                    3. "Neue CSV erstellen" → Speichern als <code>meine_etfs.csv</code> (überschreibt alte
+                    Datei)<br><br>
+
+                    <strong>Oder schnell:</strong><br>
+                    1. "Bestehende CSV aktualisieren" → Datei wählen → Automatisch erweitert & exportiert
+                </div>
+            </div>
+        </section>
+
+    </main>
+</div>
+
+<!-- Shared modal -->
+<div class="modal-back" id="modalBack">
+    <div class="modal" role="dialog" aria-modal="true">
+        <h3 id="modalTitle">Transaktion</h3>
+        <div class="flex" style="margin-top:8px">
+            <input id="modalDate" class="input" type="date"/>
+            <input id="modalQty" class="input" type="number" step="0.0001" placeholder="Anzahl"/>
+            <input id="modalPrice" class="input" type="number" step="0.01" placeholder="Preis (€)"/>
+        </div>
+        <div style="text-align:right;margin-top:8px">
+            <button id="modalCancel" class="ghost">Abbrechen</button>
+            <button id="modalSave">Speichern</button>
+        </div>
+        <div id="modalError" class="error"></div>
+    </div>
+</div>
+
+<!-- Edit ETF Modal -->
+<div class="modal-back" id="editEtfModal" style="display:none;">
+    <div class="modal" role="dialog" aria-modal="true">
+        <h3>ETF bearbeiten</h3>
+        <div style="margin-top:12px;">
+            <label class="small">ETF Name</label>
+            <input id="editEtfName" class="input" style="width:100%; margin-bottom:10px;"/>
+
+            <label class="small">Aktueller Kurs (€)</label>
+            <input id="editEtfPrice" class="input" type="number" step="0.01" style="width:100%; margin-bottom:10px;"/>
+
+            <label class="small">Jährlicher Freibetrag (€)</label>
+            <input id="editEtfAllowance" class="input" type="number" step="0.01"
+                   style="width:100%; margin-bottom:10px;"/>
+        </div>
+        <div style="text-align:right; margin-top:12px;">
+            <button id="editEtfCancel" class="ghost">Abbrechen</button>
+            <button id="editEtfSave" class="btn-primary">Speichern</button>
+        </div>
+        <div id="editEtfError" class="error" style="margin-top:8px;"></div>
+    </div>
+</div>
+
+
+<!-- ===== JS Block 1: Core structures & helpers ===== -->
+<script>
+    // JS-1: Core structures & helpers
+    // Data model
+    window.etfs = []; // global for debugging
+    // each etf: { name, currentPrice, annualAllowance, tranches: [{date,entry,qty,sold,realized}], sells: [{date,price,qty}], yearly: {YYYY:{realized,usedAllowance,taxable,tax}} }
+
+    // helpers
+    function fmt(n, d = 2) {
+        return isNaN(n) ? '—' : Number(n).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
+    }
+
+    function toNum(v) {
+        const n = parseFloat(v);
+        return isNaN(n) ? 0 : n;
+    }
+
+    function totalTaxRate() {
+        const tax = toNum(document.getElementById('taxRate').value || 25);
+        const soli = toNum(document.getElementById('soli').value || 5.5);
+        const church = toNum(document.getElementById('church').value || 9);
+        return (tax / 100) * (1 + soli / 100 + church / 100);
+    }
+
+    function netFactor() {
+        return 1 - totalTaxRate();
+    }
+
+    // Tabs handling
+    (function initTabs() {
+        const tabs = document.querySelectorAll('.tab');
+        tabs.forEach(t => {
+            t.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+                t.classList.add('active');
+                const tabId = t.dataset.tab;
+                document.querySelectorAll('#tabContents > section').forEach(s => s.style.display = 'none');
+                document.getElementById('tab-' + tabId).style.display = 'block';
+
+                // Render Charts wenn Charts-Tab geöffnet wird
+                if (tabId === 'charts') {
+                    setTimeout(() => renderCharts(), 100);
+                }
+            });
+        });
+
+        // ← NEU: Dashboard als Standard-Tab anzeigen
+        document.getElementById('tab-dashboard').style.display = 'block';
+    })();
+
+
+</script>
+
+<!-- ===== JS Block 2: FIFO engine & tax calculations ===== -->
+<script>
+    // JS-2: FIFO engine & tax calculations
+
+    // Process FIFO sells into tranches, compute realized gains and yearly buckets
+    function processFifoFor(etf) {
+        // reset
+        etf.tranches.forEach(t => {
+            t.sold = 0;
+            t.realized = 0;
+        });
+        etf.yearly = {};
+
+        // iterate sells in order (as recorded)
+        for (const s of (etf.sells || [])) {
+            let remaining = s.qty;
+            const year = new Date(s.date).getFullYear();
+            if (!etf.yearly[year]) etf.yearly[year] = {realized: 0, usedAllowance: 0, taxable: 0, tax: 0};
+            for (const tr of etf.tranches) {
+                const available = Math.max((tr.qty || 0) - (tr.sold || 0), 0);
+                if (available <= 0) continue;
+                const take = Math.min(available, remaining);
+                tr.sold = (tr.sold || 0) + take;
+                // realized gain portion
+                const gain = (s.price - tr.entry) * take;
+                tr.realized = (tr.realized || 0) + gain;
+                etf.yearly[year].realized += gain;
+                remaining -= take;
+                if (remaining <= 0) break;
+            }
+            if (remaining > 1e-8) {
+                // warn: sold more than available
+                console.warn('Verkauf konnte nicht vollständig zugeordnet werden. Rest:', remaining);
+            }
+        }
+
+        // apply allowances & tax per year
+        const tRate = totalTaxRate();
+        for (const y in etf.yearly) {
+            const rec = etf.yearly[y];
+            rec.usedAllowance = Math.min(Math.max(rec.realized, 0), etf.annualAllowance || 0);
+            rec.taxable = Math.max(0, rec.realized - rec.usedAllowance);
+            rec.tax = rec.taxable * tRate;
+        }
+    }
+
+    // ========== Ausführliche Erklärung auf-/zuklappen ==========
+    document.getElementById('toggleDetailedExplanation').addEventListener('click', function () {
+        const explanation = document.getElementById('detailedExplanation');
+        const button = this;
+
+        if (explanation.style.display === 'none') {
+            explanation.style.display = 'block';
+            button.textContent = '📖 Ausführliche Erklärung ausblenden';
+        } else {
+            explanation.style.display = 'none';
+            button.textContent = '📖 Ausführliche Erklärung anzeigen';
+        }
+    });
+
+    document.getElementById('closeDetailedExplanation').addEventListener('click', function () {
+        document.getElementById('detailedExplanation').style.display = 'none';
+        document.getElementById('toggleDetailedExplanation').textContent = '📖 Ausführliche Erklärung anzeigen';
+    });
+
+
+    // apply FIFO for all
+    function processAllFifo() {
+        etfs.forEach(e => processFifoFor(e));
+    }
+
+    // Pauschbetrag optimizer: given etf, year, sellPrice -> find minimal shares to reach remaining allowance
+    function calcSharesToUseAllowance(etf, year, sellPrice) {
+        // remaining allowance for that year (ETF-level, as designed)
+        const yearly = etf.yearly && etf.yearly[year] ? etf.yearly[year] : {
+            realized: 0,
+            usedAllowance: 0,
+            taxable: 0,
+            tax: 0
+        };
+        const remainingAllowance = Math.max(0, (etf.annualAllowance || 0) - (yearly.usedAllowance || 0));
+        if (remainingAllowance <= 0) return {
+            possible: false,
+            reason: 'Kein verbleibender Freibetrag',
+            remainingAllowance: 0
+        };
+
+        let need = remainingAllowance;
+        let totalShares = 0;
+        const details = [];
+        for (const tr of etf.tranches) {
+            const available = Math.max((tr.qty || 0) - (tr.sold || 0), 0);
+            if (available <= 0) continue;
+            const perShareGain = sellPrice - tr.entry;
+            if (perShareGain <= 0) continue; // no positive contribution
+            const maxGain = perShareGain * available;
+            if (maxGain >= need) {
+                const shares = need / perShareGain;
+                totalShares += shares;
+                details.push({entry: tr.entry, use: shares, available, perShareGain});
+                need = 0;
+                break;
+            } else {
+                totalShares += available;
+                details.push({entry: tr.entry, use: available, available, perShareGain});
+                need -= maxGain;
+            }
+        }
+        if (need > 1e-8) {
+            return {
+                possible: false,
+                reason: 'Freibetrag nicht erreichbar mit positivem Gewinn bei diesem Preis',
+                remainingAllowance,
+                missing: need,
+                details,
+                shares: totalShares
+            };
+        } else {
+            return {
+                possible: true,
+                shares: totalShares,
+                details,
+                estimatedProceeds: totalShares * sellPrice,
+                remainingAllowance
+            };
+        }
+    }
+</script>
+
+<!-- ===== JS Block 3: UI rendering & modal handling ===== -->
+<script>
+    // JS-3: UI rendering & modal handling
+
+    // ========== Dashboard rendern ==========
+    function renderDashboard() {
+        // Berechne Gesamtwerte
+        let totalValue = 0;
+        let totalInvested = 0;
+        let totalProfit = 0;
+
+        const performanceData = [];
+
+        etfs.forEach(etf => {
+            let etfInvested = 0;
+            let etfRemaining = 0;
+            let etfValue = 0;
+
+            etf.tranches.forEach(tr => {
+                const remaining = Math.max((tr.qty || 0) - (tr.sold || 0), 0);
+                etfInvested += tr.entry * tr.qty;
+                etfRemaining += remaining;
+                etfValue += remaining * etf.currentPrice;
+            });
+
+            const etfProfit = etfValue - (etfInvested * (etfRemaining / etf.tranches.reduce((s, t) => s + (t.qty || 0), 0)));
+            const etfProfitPercent = etfInvested > 0 ? (etfProfit / etfInvested * 100) : 0;
+
+            totalValue += etfValue;
+            totalInvested += etfInvested;
+            totalProfit += etfProfit;
+
+            if (etfRemaining > 0) {
+                performanceData.push({
+                    name: etf.name,
+                    shares: etfRemaining,
+                    value: etfValue,
+                    invested: etfInvested,
+                    profit: etfProfit,
+                    profitPercent: etfProfitPercent
+                });
+            }
+        });
+
+        const totalProfitPercent = totalInvested > 0 ? (totalProfit / totalInvested * 100) : 0;
+
+        // ========== Kennzahlen aktualisieren ==========
+        document.getElementById('dashTotalValue').textContent = fmt(totalValue, 2) + ' €';
+        document.getElementById('dashTotalInvested').textContent = fmt(totalInvested, 2) + ' €';
+
+        const profitEl = document.getElementById('dashTotalProfit');
+        const profitPercentEl = document.getElementById('dashTotalProfitPercent');
+        const profitCard = document.getElementById('dashProfitCard');
+
+        profitEl.textContent = (totalProfit >= 0 ? '+' : '') + fmt(totalProfit, 2) + ' €';
+        profitPercentEl.textContent = (totalProfitPercent >= 0 ? '+' : '') + fmt(totalProfitPercent, 2) + '%';
+
+        // Farbe anpassen
+        if (totalProfit >= 0) {
+            profitEl.style.color = 'var(--success)';
+            profitPercentEl.style.color = 'var(--success)';
+            profitCard.style.background = 'linear-gradient(135deg, rgba(45, 212, 191, 0.1), rgba(45, 212, 191, 0.05))';
+            profitCard.style.borderColor = 'rgba(45, 212, 191, 0.3)';
+        } else {
+            profitEl.style.color = 'var(--danger)';
+            profitPercentEl.style.color = 'var(--danger)';
+            profitCard.style.background = 'linear-gradient(135deg, rgba(251, 113, 133, 0.1), rgba(251, 113, 133, 0.05))';
+            profitCard.style.borderColor = 'rgba(251, 113, 133, 0.3)';
+        }
+
+        // ========== Freibetrag berechnen ==========
+        const currentYear = new Date().getFullYear();
+        const currentMonth = new Date().getMonth() + 1; // 1-12
+
+        let totalAllowance = 0;
+        let usedAllowance = 0;
+
+        etfs.forEach(etf => {
+            totalAllowance += etf.annualAllowance || 0;
+            if (etf.yearly && etf.yearly[currentYear]) {
+                usedAllowance += etf.yearly[currentYear].usedAllowance || 0;
+            }
+        });
+
+        const remainingAllowance = Math.max(0, totalAllowance - usedAllowance);
+
+        document.getElementById('dashAllowance').textContent = fmt(remainingAllowance, 0) + ' €';
+        document.getElementById('dashAllowanceHint').textContent = `von ${fmt(totalAllowance, 0)} € verfügbar`;
+
+        // Warnung anzeigen (Dezember + ungenutzter Freibetrag)
+        const warningDiv = document.getElementById('dashAllowanceWarning');
+        if (currentMonth === 12 && remainingAllowance > 100) {
+            warningDiv.style.display = 'block';
+            document.getElementById('dashWarningAmount').textContent = fmt(remainingAllowance, 0) + ' €';
+        } else {
+            warningDiv.style.display = 'none';
+        }
+
+        // ========== Performance-Tabelle ==========
+        const tbody = document.querySelector('#dashPerformanceTable tbody');
+        tbody.innerHTML = '';
+
+        // Sortiere nach Rendite (%)
+        performanceData.sort((a, b) => b.profitPercent - a.profitPercent);
+
+        performanceData.forEach(data => {
+            const row = document.createElement('tr');
+            const profitColor = data.profit >= 0 ? 'var(--success)' : 'var(--danger)';
+
+            row.innerHTML = `
+            <td style="font-weight: 600;">${data.name}</td>
+            <td>${fmt(data.shares, 4)}</td>
+            <td>${fmt(data.value, 2)}</td>
+            <td>${fmt(data.invested, 2)}</td>
+            <td style="color: ${profitColor}; font-weight: 600;">${data.profit >= 0 ? '+' : ''}${fmt(data.profit, 2)}</td>
+            <td style="color: ${profitColor}; font-weight: 600;">${data.profitPercent >= 0 ? '+' : ''}${fmt(data.profitPercent, 2)}%</td>
+        `;
+            tbody.appendChild(row);
+        });
+
+        if (performanceData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align: center; padding: 20px;">Noch keine ETFs vorhanden</td></tr>';
+        }
+    }
+
+
+    // render ETF list in tab 'ETFs'
+    function renderEtfList() {
+        const tbody = document.querySelector('#etfListTable tbody');
+        tbody.innerHTML = '';
+        etfs.forEach((e, i) => {
+            // compute totals
+            const totalQty = e.tranches.reduce((s, t) => s + (t.qty || 0), 0);
+            const remaining = e.tranches.reduce((s, t) => s + Math.max((t.qty || 0) - (t.sold || 0), 0), 0);
+            const row = document.createElement('tr');
+            row.innerHTML = `
+      <td>${e.name}</td>
+      <td><input class="input" data-etf-index="${i}" data-field="price" value="${e.currentPrice}" style="width:100px;" /></td>
+      <td><input class="input" data-etf-index="${i}" data-field="allowance" value="${e.annualAllowance}" style="width:100px;" /></td>
+      <td>${fmt(remaining, 4)}</td>
+      <td>
+        <button class="ghost" data-action="edit" data-idx="${i}" style="padding:6px 10px;">✏️ Bearbeiten</button>
+        <button class="ghost" data-action="delete" data-idx="${i}" style="padding:6px 10px; color:var(--danger);">🗑️ Löschen</button>
+        <button class="ghost" data-action="view" data-idx="${i}" style="padding:6px 10px;">📊 Details</button>
+      </td>
+    `;
+            tbody.appendChild(row);
+        });
+
+        // attach input listeners (bestehend)
+        document.querySelectorAll('#etfListTable input').forEach(inp => {
+            inp.addEventListener('change', (ev) => {
+                const idx = +ev.target.dataset.etfIndex;
+                const field = ev.target.dataset.field;
+                if (field === 'price') etfs[idx].currentPrice = toNum(ev.target.value);
+                if (field === 'allowance') etfs[idx].annualAllowance = toNum(ev.target.value);
+                computeAndRenderAll();
+            });
+        });
+
+        // ========== NEU: Actions (Edit, Delete, View) ==========
+        document.querySelectorAll('#etfListTable button').forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+                const idx = +ev.target.dataset.idx;
+                const action = ev.target.dataset.action;
+
+                if (action === 'view') {
+                    // open transaction view and focus ETF
+                    openTab('transactions');
+                    document.getElementById('transEtfSelect').value = idx;
+                    computeAndRenderAll();
+                } else if (action === 'edit') {
+                    openEditEtfModal(idx);
+                } else if (action === 'delete') {
+                    deleteEtf(idx);
+                }
+            });
+        });
+
+        // refill selects
+        fillEtfSelects();
+    }
+
+    // ========== ETF Bearbeiten ==========
+    let editEtfIndex = null;
+
+    function openEditEtfModal(idx) {
+        editEtfIndex = idx;
+        const etf = etfs[idx];
+
+        document.getElementById('editEtfName').value = etf.name;
+        document.getElementById('editEtfPrice').value = etf.currentPrice;
+        document.getElementById('editEtfAllowance').value = etf.annualAllowance;
+        document.getElementById('editEtfError').textContent = '';
+
+        document.getElementById('editEtfModal').style.display = 'flex';
+    }
+
+    function closeEditEtfModal() {
+        document.getElementById('editEtfModal').style.display = 'none';
+        editEtfIndex = null;
+    }
+
+    document.getElementById('editEtfCancel').addEventListener('click', closeEditEtfModal);
+
+    document.getElementById('editEtfSave').addEventListener('click', () => {
+        const err = document.getElementById('editEtfError');
+        err.textContent = '';
+
+        const name = document.getElementById('editEtfName').value.trim();
+        const price = toNum(document.getElementById('editEtfPrice').value);
+        const allowance = toNum(document.getElementById('editEtfAllowance').value);
+
+        if (!name) {
+            err.textContent = 'Name erforderlich';
+            return;
+        }
+        if (price <= 0) {
+            err.textContent = 'Preis muss > 0 sein';
+            return;
+        }
+        if (allowance < 0) {
+            err.textContent = 'Freibetrag muss >= 0 sein';
+            return;
+        }
+
+        // Update ETF
+        etfs[editEtfIndex].name = name;
+        etfs[editEtfIndex].currentPrice = price;
+        etfs[editEtfIndex].annualAllowance = allowance;
+
+        closeEditEtfModal();
+        computeAndRenderAll();
+
+        // Toast notification
+        showToast('✅ ETF erfolgreich aktualisiert!');
+    });
+
+    // Escape-Key für Edit-Modal
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && editEtfIndex !== null) closeEditEtfModal();
+    });
+
+    // ========== ETF Löschen ==========
+    function deleteEtf(idx) {
+        const etf = etfs[idx];
+
+        // Prüfe ob Transaktionen vorhanden
+        const hasBuys = etf.tranches && etf.tranches.length > 0;
+        const hasSells = etf.sells && etf.sells.length > 0;
+
+        let confirmMsg = `Möchten Sie "${etf.name}" wirklich löschen?`;
+
+        if (hasBuys || hasSells) {
+            confirmMsg += `\n\n⚠️ WARNUNG: Dieser ETF hat ${etf.tranches.length} Käufe und ${etf.sells.length} Verkäufe.\nAlle Transaktionen werden ebenfalls gelöscht!`;
+        }
+
+        if (confirm(confirmMsg)) {
+            etfs.splice(idx, 1);
+            computeAndRenderAll();
+            showToast('🗑️ ETF gelöscht!');
+        }
+    }
+
+    // ========== Toast Notification (falls noch nicht vorhanden) ==========
+    function showToast(message, duration = 3000) {
+        let toast = document.getElementById('toast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'toast';
+            toast.className = 'toast';
+            document.body.appendChild(toast);
+        }
+
+        toast.textContent = message;
+        toast.classList.add('active');
+
+        setTimeout(() => {
+            toast.classList.remove('active');
+        }, duration);
+    }
+
+
+    function fillEtfSelects() {
+        const sel1 = document.getElementById('transEtfSelect');
+        const sel2 = document.getElementById('allowanceEtf');
+        sel1.innerHTML = '';
+        sel2.innerHTML = '';
+        etfs.forEach((e, i) => {
+            const o1 = document.createElement('option');
+            o1.value = i;
+            o1.textContent = e.name;
+            sel1.appendChild(o1);
+            const o2 = document.createElement('option');
+            o2.value = i;
+            o2.textContent = e.name;
+            sel2.appendChild(o2);
+        });
+        fillSavingsPlanEtfSelect();
+    }
+
+    // render transactions - NEU mit Rendite-Berechnung
+    function renderTransactions() {
+        const area = document.getElementById('transactionsArea');
+        area.innerHTML = '';
+
+        // Gruppiere nach ETF
+        etfs.forEach((etf, etfIdx) => {
+            if (etf.tranches.length === 0 && etf.sells.length === 0) return; // Überspringe leere ETFs
+
+            // ETF-Container
+            const etfSection = document.createElement('div');
+            etfSection.className = 'card';
+            etfSection.style.background = 'rgba(255,255,255,0.01)';
+            etfSection.style.marginBottom = '20px';
+            etfSection.style.padding = '14px';
+
+            // ETF Header
+            const header = document.createElement('h3');
+            header.style.marginBottom = '12px';
+            header.style.fontSize = '16px';
+            header.innerHTML = `📁 ${etf.name} <span class="small" style="color: var(--muted);">(Aktueller Kurs: ${fmt(etf.currentPrice, 2)} €)</span>`;
+            etfSection.appendChild(header);
+
+            // ========== KÄUFE ==========
+            if (etf.tranches.length > 0) {
+                const buysTitle = document.createElement('h4');
+                buysTitle.textContent = '📥 Käufe';
+                buysTitle.style.fontSize = '14px';
+                buysTitle.style.marginBottom = '8px';
+                etfSection.appendChild(buysTitle);
+
+                const buysTable = document.createElement('table');
+                buysTable.style.width = '100%';
+                buysTable.style.marginBottom = '14px';
+                buysTable.innerHTML = `
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Einstand (€)</th>
+            <th>Stück</th>
+            <th>Investiert (€)</th>
+            <th>Verkauft</th>
+            <th>Verbleibend</th>
+            <th>Aktueller Wert (€)</th>
+            <th>Rendite (€)</th>
+            <th>Rendite (%)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      `;
+
+                const tbody = buysTable.querySelector('tbody');
+
+                let totalInvested = 0;
+                let totalRemaining = 0;
+                let totalCurrentValue = 0;
+                let totalProfit = 0;
+
+                etf.tranches.forEach(tr => {
+                    const remaining = Math.max((tr.qty || 0) - (tr.sold || 0), 0);
+                    const invested = tr.entry * tr.qty;
+                    const currentValue = remaining * etf.currentPrice;
+                    const profit = currentValue - (tr.entry * remaining);
+                    const profitPercent = remaining > 0 ? ((etf.currentPrice - tr.entry) / tr.entry * 100) : 0;
+
+                    totalInvested += invested;
+                    totalRemaining += remaining;
+                    totalCurrentValue += currentValue;
+                    totalProfit += profit;
+
+                    const row = document.createElement('tr');
+                    const profitColor = profit >= 0 ? 'var(--success)' : 'var(--danger)';
+
+                    row.innerHTML = `
+          <td>${tr.date}</td>
+          <td>${fmt(tr.entry, 2)}</td>
+          <td>${fmt(tr.qty, 4)}</td>
+          <td>${fmt(invested, 2)}</td>
+          <td>${fmt(tr.sold || 0, 4)}</td>
+          <td style="font-weight: 600;">${fmt(remaining, 4)}</td>
+          <td>${fmt(currentValue, 2)}</td>
+          <td style="color: ${profitColor}; font-weight: 600;">${profit >= 0 ? '+' : ''}${fmt(profit, 2)}</td>
+          <td style="color: ${profitColor}; font-weight: 600;">${profitPercent >= 0 ? '+' : ''}${fmt(profitPercent, 2)}%</td>
+        `;
+                    tbody.appendChild(row);
+                });
+
+                // Summenzeile
+                const totalProfitPercent = totalInvested > 0 ? (totalProfit / totalInvested * 100) : 0;
+                const totalColor = totalProfit >= 0 ? 'var(--success)' : 'var(--danger)';
+
+                const totalRow = document.createElement('tr');
+                totalRow.style.background = 'rgba(255,255,255,0.03)';
+                totalRow.style.fontWeight = '700';
+                totalRow.style.borderTop = '2px solid var(--border)';
+                totalRow.innerHTML = `
+        <td colspan="2">GESAMT</td>
+        <td>${fmt(etf.tranches.reduce((s, t) => s + (t.qty || 0), 0), 4)}</td>
+        <td>${fmt(totalInvested, 2)}</td>
+        <td>${fmt(etf.tranches.reduce((s, t) => s + (t.sold || 0), 0), 4)}</td>
+        <td>${fmt(totalRemaining, 4)}</td>
+        <td>${fmt(totalCurrentValue, 2)}</td>
+        <td style="color: ${totalColor}; font-size: 15px;">${totalProfit >= 0 ? '+' : ''}${fmt(totalProfit, 2)}</td>
+        <td style="color: ${totalColor}; font-size: 15px;">${totalProfitPercent >= 0 ? '+' : ''}${fmt(totalProfitPercent, 2)}%</td>
+      `;
+                tbody.appendChild(totalRow);
+
+                etfSection.appendChild(buysTable);
+
+                // Rendite-Zusammenfassung Card
+                const summaryCard = document.createElement('div');
+                summaryCard.className = 'card';
+                summaryCard.style.background = totalProfit >= 0 ? 'rgba(45, 212, 191, 0.05)' : 'rgba(251, 113, 133, 0.05)';
+                summaryCard.style.border = `1px solid ${totalProfit >= 0 ? 'var(--success)' : 'var(--danger)'}`;
+                summaryCard.style.padding = '12px';
+                summaryCard.style.marginBottom = '14px';
+                summaryCard.innerHTML = `
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;">
+          <div>
+            <div class="small" style="color: var(--muted);">Investiert</div>
+            <div style="font-size: 18px; font-weight: 600;">${fmt(totalInvested, 2)} €</div>
+          </div>
+          <div>
+            <div class="small" style="color: var(--muted);">Aktueller Wert</div>
+            <div style="font-size: 18px; font-weight: 600;">${fmt(totalCurrentValue, 2)} €</div>
+          </div>
+          <div>
+            <div class="small" style="color: var(--muted);">Unrealisierte Rendite</div>
+            <div style="font-size: 18px; font-weight: 600; color: ${totalColor};">
+              ${totalProfit >= 0 ? '+' : ''}${fmt(totalProfit, 2)} € (${totalProfitPercent >= 0 ? '+' : ''}${fmt(totalProfitPercent, 2)}%)
+            </div>
+          </div>
+        </div>
+      `;
+                etfSection.appendChild(summaryCard);
+            }
+
+            // ========== VERKÄUFE ==========
+            if (etf.sells.length > 0) {
+                const sellsTitle = document.createElement('h4');
+                sellsTitle.textContent = '📤 Verkäufe';
+                sellsTitle.style.fontSize = '14px';
+                sellsTitle.style.marginBottom = '8px';
+                etfSection.appendChild(sellsTitle);
+
+                const sellsTable = document.createElement('table');
+                sellsTable.style.width = '100%';
+                sellsTable.innerHTML = `
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Preis (€)</th>
+            <th>Stück</th>
+            <th>Erlös (€)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      `;
+
+                const sellsTbody = sellsTable.querySelector('tbody');
+
+                etf.sells.forEach(s => {
+                    const proceeds = s.price * s.qty;
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+          <td>${s.date}</td>
+          <td>${fmt(s.price, 2)}</td>
+          <td>${fmt(s.qty, 4)}</td>
+          <td style="font-weight: 600;">${fmt(proceeds, 2)}</td>
+        `;
+                    sellsTbody.appendChild(row);
+                });
+
+                etfSection.appendChild(sellsTable);
+            }
+
+            area.appendChild(etfSection);
+        });
+
+        // Falls keine Transaktionen vorhanden
+        if (area.innerHTML === '') {
+            area.innerHTML = '<div class="muted" style="text-align: center; padding: 40px;">Noch keine Transaktionen vorhanden. Fügen Sie Käufe oder Verkäufe hinzu.</div>';
+        }
+    }
+
+
+    // modal logic
+    const modalBack = document.getElementById('modalBack');
+    const modalDate = document.getElementById('modalDate');
+    const modalQty = document.getElementById('modalQty');
+    const modalPrice = document.getElementById('modalPrice');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalError = document.getElementById('modalError');
+    let modalState = null; // { mode:'buy'|'sell', etfIndex }
+
+    function openModal(mode, etfIndex) {
+        modalState = {mode, etfIndex};
+        modalTitle.textContent = mode === 'buy' ? 'Kauf hinzufügen' : 'Verkauf hinzufügen';
+        modalDate.value = '';
+        modalQty.value = '';
+        modalPrice.value = '';
+        modalError.textContent = '';
+        modalBack.style.display = 'flex';
+    }
+
+    function closeModal() {
+        modalBack.style.display = 'none';
+        modalState = null;
+    }
+
+    document.getElementById('modalCancel').addEventListener('click', closeModal);
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeModal();
+        if (e.key === 'Enter' && modalState) document.getElementById('modalSave').click();
+    });
+
+    document.getElementById('modalSave').addEventListener('click', () => {
+        modalError.textContent = '';
+        const d = modalDate.value;
+        const q = toNum(modalQty.value);
+        const p = toNum(modalPrice.value);
+        if (!d) {
+            modalError.textContent = 'Datum erforderlich';
+            return;
+        }
+        if (q <= 0) {
+            modalError.textContent = 'Anzahl > 0 erforderlich';
+            return;
+        }
+        if (p <= 0) {
+            modalError.textContent = 'Preis > 0 erforderlich';
+            return;
+        }
+        const etf = etfs[modalState.etfIndex];
+        if (!etf) {
+            modalError.textContent = 'ETF nicht gefunden';
+            return;
+        }
+        if (modalState.mode === 'buy') {
+            etf.tranches.push({date: d, entry: p, qty: q, sold: 0, realized: 0});
+        } else {
+            etf.sells.push({date: d, price: p, qty: q});
+        }
+        closeModal();
+        computeAndRenderAll();
+    });
+</script>
+
+<!-- ===== JS Block 4: Actions & business logic (buttons, allowance apply) ===== -->
+<script>
+    // JS-4: Actions & business logic
+
+    // add etf
+    document.getElementById('addEtfBtn').addEventListener('click', () => {
+        const name = document.getElementById('etfName').value.trim();
+        const price = toNum(document.getElementById('etfPrice').value);
+        const allowance = toNum(document.getElementById('etfAllowance').value);
+        const err = document.getElementById('etfAddError');
+        err.textContent = '';
+        if (!name) {
+            err.textContent = 'Name erforderlich';
+            return;
+        }
+        if (price <= 0) {
+            err.textContent = 'Preis > 0';
+            return;
+        }
+        etfs.push({name, currentPrice: price, annualAllowance: allowance, tranches: [], sells: [], yearly: {}});
+        document.getElementById('etfName').value = '';
+        computeAndRenderAll();
+    });
+
+    // open buy/sell modal from transactions tab
+    document.getElementById('addBuyBtn').addEventListener('click', () => {
+        const idx = +document.getElementById('transEtfSelect').value;
+        if (isNaN(idx)) return alert('Wähle ein ETF');
+        openModal('buy', idx);
+    });
+    document.getElementById('addSellBtn').addEventListener('click', () => {
+        const idx = +document.getElementById('transEtfSelect').value;
+        if (isNaN(idx)) return alert('Wähle ein ETF');
+        openModal('sell', idx);
+    });
+
+    // allowance calc & apply
+    // ========== Pauschbetrag-Berechnung mit ausführlicher Erklärung ==========
+    document.getElementById('allowanceCalcBtn').addEventListener('click', () => {
+        const etfIdx = +document.getElementById('allowanceEtf').value;
+        const year = +document.getElementById('allowanceYear').value;
+        let sellPrice = toNum(document.getElementById('allowancePrice').value);
+
+        const resultDiv = document.getElementById('allowanceResult');
+        const msgDiv = document.getElementById('allowanceMsg');
+
+        resultDiv.innerHTML = '';
+        msgDiv.innerHTML = '';
+
+        if (isNaN(etfIdx) || !etfs[etfIdx]) {
+            msgDiv.innerHTML = '<span class="error">❌ Bitte wählen Sie einen ETF</span>';
+            return;
+        }
+        if (!year || year < 2000 || year > 2100) {
+            msgDiv.innerHTML = '<span class="error">❌ Bitte geben Sie ein gültiges Jahr ein</span>';
+            return;
+        }
+
+        const etf = etfs[etfIdx];
+
+        // Verwende aktuellen Kurs falls kein Verkaufspreis angegeben
+        if (!sellPrice || sellPrice <= 0) {
+            sellPrice = etf.currentPrice;
+        }
+
+        // Berechne
+        const result = calcSharesToUseAllowance(etf, year, sellPrice);
+
+        // ========== Detaillierte Ausgabe ==========
+        let html = '<div class="card" style="background: rgba(255,255,255,0.02); padding: 14px;">';
+
+        // Header
+        html += `<h3 style="margin-bottom: 12px;">📊 Berechnungsergebnis für ${etf.name} (${year})</h3>`;
+
+        // Grundinformationen
+        html += '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px;">';
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+    <div class="small" style="color: var(--muted);">Verkaufspreis</div>
+    <div style="font-size: 18px; font-weight: 600;">${fmt(sellPrice, 2)} €</div>
+  </div>`;
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+    <div class="small" style="color: var(--muted);">Jahresfreibetrag</div>
+    <div style="font-size: 18px; font-weight: 600;">${fmt(etf.annualAllowance, 2)} €</div>
+  </div>`;
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+    <div class="small" style="color: var(--muted);">Verbleibender Freibetrag</div>
+    <div style="font-size: 18px; font-weight: 600; color: var(--success);">${fmt(result.remainingAllowance, 2)} €</div>
+  </div>`;
+        html += '</div>';
+
+        if (!result.possible) {
+            // Nicht möglich
+            html += `<div class="card" style="background: rgba(251, 113, 133, 0.1); border: 1px solid var(--danger); padding: 12px;">`;
+            html += `<div style="font-weight: 600; color: var(--danger); margin-bottom: 8px;">❌ Freibetrag kann nicht optimal genutzt werden</div>`;
+            html += `<div class="small">${result.reason}</div>`;
+
+            if (result.missing) {
+                html += `<div class="small" style="margin-top: 8px;">Fehlender Gewinn: ${fmt(result.missing, 2)} €</div>`;
+            }
+
+            if (result.details && result.details.length > 0) {
+                html += '<div style="margin-top: 12px;"><strong>Verfügbare Käufe:</strong></div>';
+                html += '<table style="width: 100%; margin-top: 8px; font-size: 12px;">';
+                html += '<thead><tr><th>Einstand (€)</th><th>Verfügbar</th><th>Gewinn/Anteil (€)</th><th>Max. Gewinn (€)</th></tr></thead><tbody>';
+                result.details.forEach(d => {
+                    const maxGain = d.perShareGain * d.available;
+                    html += `<tr>
+          <td>${fmt(d.entry, 2)}</td>
+          <td>${fmt(d.available, 4)}</td>
+          <td>${fmt(d.perShareGain, 2)}</td>
+          <td>${fmt(maxGain, 2)}</td>
+        </tr>`;
+                });
+                html += '</tbody></table>';
+            }
+
+            html += '</div>';
+        } else {
+            // Erfolgreich
+            html += `<div class="card" style="background: rgba(45, 212, 191, 0.1); border: 1px solid var(--success); padding: 12px; margin-bottom: 14px;">`;
+            html += `<div style="font-weight: 600; color: var(--success); margin-bottom: 8px;">✅ Optimale Nutzung möglich!</div>`;
+            html += `<div class="small">Sie können den verbleibenden Freibetrag von ${fmt(result.remainingAllowance, 2)} € vollständig ausnutzen.</div>`;
+            html += '</div>';
+
+            // Hauptergebnis
+            html += '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px;">';
+            html += `<div class="card" style="padding: 12px; background: rgba(45, 212, 191, 0.05);">
+      <div class="small" style="color: var(--muted);">Zu verkaufende Anteile</div>
+      <div style="font-size: 24px; font-weight: 700; color: var(--success);">${fmt(result.shares, 4)}</div>
+    </div>`;
+            html += `<div class="card" style="padding: 12px; background: rgba(45, 212, 191, 0.05);">
+      <div class="small" style="color: var(--muted);">Verkaufserlös</div>
+      <div style="font-size: 24px; font-weight: 700;">${fmt(result.estimatedProceeds, 2)} €</div>
+    </div>`;
+            html += `<div class="card" style="padding: 12px; background: rgba(45, 212, 191, 0.05);">
+      <div class="small" style="color: var(--muted);">Realisierter Gewinn</div>
+      <div style="font-size: 24px; font-weight: 700; color: var(--success);">${fmt(result.remainingAllowance, 2)} €</div>
+    </div>`;
+            html += `<div class="card" style="padding: 12px; background: rgba(45, 212, 191, 0.05);">
+      <div class="small" style="color: var(--muted);">Steuerersparnis</div>
+      <div style="font-size: 24px; font-weight: 700; color: var(--success);">${fmt(result.remainingAllowance * totalTaxRate(), 2)} €</div>
+    </div>`;
+            html += '</div>';
+
+            // FIFO-Details
+            html += '<div style="margin-top: 14px;"><strong>📋 FIFO-Aufschlüsselung (welche Käufe werden verkauft):</strong></div>';
+            html += '<table style="width: 100%; margin-top: 8px; font-size: 12px;">';
+            html += '<thead><tr><th>Einstand (€)</th><th>Verkaufte Anteile</th><th>Verfügbar</th><th>Gewinn/Anteil (€)</th><th>Gesamt-Gewinn (€)</th></tr></thead><tbody>';
+
+            result.details.forEach(d => {
+                const totalGain = d.perShareGain * d.use;
+                html += `<tr>
+        <td>${fmt(d.entry, 2)}</td>
+        <td style="font-weight: 600; color: var(--success);">${fmt(d.use, 4)}</td>
+        <td>${fmt(d.available, 4)}</td>
+        <td>${fmt(d.perShareGain, 2)}</td>
+        <td style="font-weight: 600;">${fmt(totalGain, 2)} €</td>
+      </tr>`;
+            });
+            html += '</tbody></table>';
+
+            // Erklärung
+            html += '<div class="card" style="background: rgba(62, 160, 255, 0.05); padding: 10px; margin-top: 14px;">';
+            html += '<div class="small" style="line-height: 1.5;">';
+            html += '<strong>💡 Was bedeutet das?</strong><br>';
+            html += `• Sie verkaufen <strong>${fmt(result.shares, 4)} Anteile</strong> zum Preis von <strong>${fmt(sellPrice, 2)} €</strong><br>`;
+            html += `• Dadurch realisieren Sie einen Gewinn von <strong>${fmt(result.remainingAllowance, 2)} €</strong><br>`;
+            html += `• Dieser Gewinn liegt innerhalb Ihres Freibetrags → <strong>0 € Steuern!</strong><br>`;
+            html += `• Sie sparen <strong>${fmt(result.remainingAllowance * totalTaxRate(), 2)} €</strong> an Steuern (${fmt(totalTaxRate() * 100, 2)}%)<br>`;
+            html += `• Nach dem Verkauf haben Sie noch <strong>0 €</strong> Freibetrag für ${year} übrig`;
+            html += '</div></div>';
+        }
+
+        html += '</div>';
+
+        resultDiv.innerHTML = html;
+
+        // Speichere Ergebnis für "Verkauf buchen" Button
+        window.lastAllowanceCalc = result.possible ? {etfIdx, year, sellPrice, shares: result.shares} : null;
+    });
+
+
+    document.getElementById('allowanceApplyBtn').addEventListener('click', () => {
+        const idx = +document.getElementById('allowanceEtf').value;
+        if (isNaN(idx)) return document.getElementById('allowanceMsg').textContent = 'Kein ETF';
+        const out = document.getElementById('allowanceResult');
+        const shares = toNum(out.dataset.calcShares);
+        const price = toNum(out.dataset.calcPrice);
+        if (!shares || shares <= 0) return document.getElementById('allowanceMsg').textContent = 'Keine Berechnung vorhanden';
+        const date = new Date().toISOString().slice(0, 10);
+        etfs[idx].sells.push({date, price, qty: shares});
+        processFifoFor(etfs[idx]);
+        computeAndRenderAll();
+        document.getElementById('allowanceMsg').textContent = `Verkauf gebucht: ${fmt(shares, 4)} Stk zu ${fmt(price, 2)} € am ${date}`;
+        delete out.dataset.calcShares;
+        delete out.dataset.calcPrice;
+    });
+
+    // helper to open tab
+    function openTab(tabName) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabName));
+        document.querySelectorAll('#tabContents > section').forEach(s => s.style.display = 'none');
+        document.getElementById('tab-' + tabName).style.display = 'block';
+    }
+
+    // expose to global for usage
+    window.openTab = openTab;
+</script>
+
+<!-- ===== JS Block 5: CSV + Charts + compute orchestration ===== -->
+<script>
+    // JS-5: CSV, Charts, orchestration
+
+    // compute all (process FIFO, recalc caches, render)
+    function computeAndRenderAll() {
+        renderDashboard();
+
+        // Aktuellen Depot-Wert für Prognose berechnen und anzeigen
+        const currentDepotValueElement = document.getElementById('currentDepotValue');
+        if (currentDepotValueElement) {
+            let depotValue = 0;
+            etfs.forEach(e => {
+                const totalQty = e.tranches.reduce((sum, t) => sum + (t.qty - (t.sold || 0)), 0);
+                depotValue += totalQty * (e.currentPrice || 0);
+            });
+            currentDepotValueElement.textContent = fmt(depotValue, 2) + ' €';
+        }
+
+        processAllFifo();
+        renderEtfList();
+        renderTransactions();
+        renderTaxTable();
+        renderCharts();
+    }
+
+    // tax table render
+    function renderTaxTable() {
+        const tbody = document.querySelector('#taxTable tbody');
+        tbody.innerHTML = '';
+        etfs.forEach(e => {
+            const years = Object.keys(e.yearly || {}).sort();
+            years.forEach(y => {
+                const r = e.yearly[y];
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${e.name}</td><td>${y}</td><td>${fmt(r.realized, 2)}</td><td>${fmt(r.usedAllowance, 2)}</td><td>${fmt(r.taxable, 2)}</td><td>${fmt(r.tax, 2)}</td>`;
+                tbody.appendChild(tr);
+            });
+        });
+    }
+
+    // charts
+    let chartR = null, chartF = null;
+    let chartForecast = null;
+
+    function renderCharts() {
+        const labels = etfs.map(e => e.name);
+        const before = etfs.map(e => (e.yearly ? Object.values(e.yearly).reduce((s, y) => s + (y.realized || 0), 0) : 0));
+        const after = before.map(v => v * netFactor());
+        // rendite chart
+        const ctxR = document.getElementById('chartRendite').getContext('2d');
+        if (chartR) chartR.destroy();
+        chartR = new Chart(ctxR, {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [{label: 'vor Steuern', data: before, backgroundColor: '#3ea0ff'}, {
+                    label: 'nach Steuern',
+                    data: after,
+                    backgroundColor: '#2dd4bf'
+                }]
+            },
+            options: {responsive: true, plugins: {legend: {position: 'top'}}, scales: {y: {beginAtZero: true}}}
+        });
+
+        // forecast if visible
+        const years = Math.max(1, toNum(document.getElementById('forecastYears').value) || 10);
+        const r = (toNum(document.getElementById('forecastReturn').value) || 0) / 100;
+        const s = toNum(document.getElementById('forecastSavings').value) || 0;
+        let total = etfs.reduce((sum, e) => sum + (e.tranches ? e.tranches.reduce((ss, t) => ss + Math.max((t.qty || 0) - (t.sold || 0), 0) * e.currentPrice, 0) : 0), 0);
+        const labelsF = [], dataF = [];
+        for (let i = 1; i <= years; i++) {
+            total = total * (1 + r) + s;
+            labelsF.push('Jahr ' + i);
+            dataF.push(Math.round(total * 100) / 100);
+        }
+        const ctxF = document.getElementById('chartForecast').getContext('2d');
+        if (chartF) chartF.destroy();
+        chartF = new Chart(ctxF, {
+            type: 'line',
+            data: {
+                labels: labelsF,
+                datasets: [{
+                    label: 'Depotwert (€)',
+                    data: dataF,
+                    borderColor: '#3ea0ff',
+                    backgroundColor: 'rgba(62,160,255,0.12)',
+                    fill: true
+                }]
+            },
+            options: {responsive: true}
+        });
+    }
+
+    document.getElementById('runForecastBtn').addEventListener('click', () => {
+        const years = +document.getElementById('forecastYears').value || 10;
+        const annualReturn = (+document.getElementById('forecastReturn').value || 7) / 100;
+        const monthlySavings = +document.getElementById('forecastSavings').value || 0;
+
+        // Berechne aktuellen Depot-Wert
+        let currentDepotValue = 0;
+        etfs.forEach(e => {
+            const totalQty = e.tranches.reduce((sum, t) => sum + (t.qty - (t.sold || 0)), 0);
+            currentDepotValue += totalQty * (e.currentPrice || 0);
+        });
+
+        // Berechne Prognose mit Zinseszins
+        const labels = [];
+        const depotValues = [];
+        const savingsValues = [];
+        const totalValues = [];
+
+        for (let year = 0; year <= years; year++) {
+            labels.push(`Jahr ${year}`);
+
+            // 1. Depot-Wert mit Zinseszins
+            const depotValue = currentDepotValue * Math.pow(1 + annualReturn, year);
+            depotValues.push(depotValue);
+
+            // 2. Sparplan-Wert mit Zinseszins
+            let savingsValue = 0;
+            if (monthlySavings > 0) {
+                const months = year * 12;
+                const monthlyRate = Math.pow(1 + annualReturn, 1/12) - 1;
+
+                if (months > 0) {
+                    savingsValue = monthlySavings * ((Math.pow(1 + monthlyRate, months) - 1) / monthlyRate);
+                }
+            }
+            savingsValues.push(savingsValue);
+
+            // 3. Gesamt
+            totalValues.push(depotValue + savingsValue);
+        }
+
+        // ========== Robuste Chart-Zerstörung ==========
+        const canvas = document.getElementById('chartForecast');
+
+        // Methode 1: Zerstöre über Variable
+        if (typeof chartForecast !== 'undefined' && chartForecast) {
+            chartForecast.destroy();
+            chartForecast = null;
+        }
+
+        // Methode 2: Zerstöre über Chart.js Registry
+        const existingChart = Chart.getChart(canvas);
+        if (existingChart) {
+            existingChart.destroy();
+        }
+
+        // Erstelle neuen Chart
+        chartForecast = new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Aktuelles Depot',
+                        data: depotValues,
+                        borderColor: '#3ea0ff',
+                        backgroundColor: 'rgba(62, 160, 255, 0.1)',
+                        fill: false,
+                        tension: 0.1,
+                        borderWidth: 2
+                    },
+                    {
+                        label: 'Sparplan',
+                        data: savingsValues,
+                        borderColor: '#fbbf24',
+                        backgroundColor: 'rgba(251, 191, 36, 0.1)',
+                        fill: false,
+                        tension: 0.1,
+                        borderWidth: 2
+                    },
+                    {
+                        label: 'Gesamt',
+                        data: totalValues,
+                        borderColor: '#2dd4bf',
+                        backgroundColor: 'rgba(45, 212, 191, 0.1)',
+                        fill: true,
+                        tension: 0.1,
+                        borderWidth: 3
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: { color: '#e6f0f6' }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return context.dataset.label + ': ' + fmt(context.parsed.y, 2) + ' €';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#9fb3c8' },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            color: '#9fb3c8',
+                            callback: function(value) {
+                                if (value >= 1000000) {
+                                    return (value / 1000000).toFixed(1) + 'M €';
+                                } else if (value >= 1000) {
+                                    return (value / 1000).toFixed(0) + 'k €';
+                                }
+                                return fmt(value, 0) + ' €';
+                            }
+                        },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    }
+                }
+            }
+        });
+
+        // Zeige Ergebnis-Zusammenfassung
+        const finalTotal = totalValues[totalValues.length - 1];
+        const finalDepot = depotValues[depotValues.length - 1];
+        const finalSavings = savingsValues[savingsValues.length - 1];
+        const totalInvested = currentDepotValue + (monthlySavings * 12 * years);
+        const profit = finalTotal - totalInvested;
+
+        showToast(`📈 Prognose nach ${years} Jahren: ${fmt(finalTotal, 2)} € (Gewinn: ${fmt(profit, 2)} €, +${fmt((profit/totalInvested)*100, 1)}%)`);
+    });
+
+
+
+    // CSV export/import
+    document.getElementById('exportCsvBtn').addEventListener('click', async () => {
+        const lines = ['Type,ETF,Date,Price,Qty,CurrentPrice,AnnualAllowance'];
+        etfs.forEach(e => {
+            e.tranches.forEach(t => lines.push(['BUY', e.name, t.date || '', t.entry || 0, t.qty || 0, e.currentPrice || 0, e.annualAllowance || 0].map(csvEsc).join(',')));
+            e.sells.forEach(s => lines.push(['SELL', e.name, s.date || '', s.price || 0, s.qty || 0, '', ''].map(csvEsc).join(',')));
+        });
+
+        const csvContent = lines.join('\n');
+        const blob = new Blob([csvContent], {type: 'text/csv;charset=utf-8;'});
+        const fileName = 'etf_export_' + new Date().toISOString().split('T')[0] + '.csv';
+
+        // ========== WEB SHARE API (Modern) ==========
+
+        if (navigator.share && navigator.canShare) {
+            try {
+                const file = new File([blob], fileName, {type: 'text/csv'});
+
+                if (navigator.canShare({files: [file]})) {
+                    await navigator.share({
+                        files: [file],
+                        title: 'ETF Export',
+                        text: 'Meine ETF-Daten'
+                    });
+                    showToast('✅ CSV geteilt!');
+                    return;
+                }
+            } catch (err) {
+                console.log('Share API fehlgeschlagen:', err);
+            }
+        }
+
+        // ========== FALLBACK: Klassischer Download ==========
+
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+        if (isMobile) {
+            // Mobile: Data URL in neuem Tab
+            const dataUrl = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvContent);
+            const newWindow = window.open(dataUrl, '_blank');
+
+            if (newWindow) {
+                showToast('📄 CSV in neuem Tab geöffnet. Bitte speichern Sie die Datei.');
+            } else {
+                // Popup blockiert - zeige Anleitung
+                const modal = confirm(
+                    '📱 Mobile Export:\n\n' +
+                    '1. Daten wurden in die Konsole kopiert\n' +
+                    '2. Öffnen Sie die Browser-Konsole (F12)\n' +
+                    '3. Kopieren Sie den Text zwischen "=== CSV EXPORT ==="\n\n' +
+                    'Möchten Sie die Konsole öffnen?'
+                );
+
+                console.log('=== CSV EXPORT ===');
+                console.log(csvContent);
+                console.log('=== ENDE ===');
+
+                if (modal) {
+                    // Versuche Konsole zu öffnen (funktioniert nicht überall)
+                    alert('Drücken Sie F12 oder öffnen Sie die Entwicklertools manuell.');
+                }
+            }
+        } else {
+            // Desktop: Normaler Download
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            showToast('✅ CSV erfolgreich exportiert!');
+        }
+    });
+
+    document.getElementById('exportCsvUpdateBtn').addEventListener('click', async () => {
+        // Prüfe Browser-Support
+        if ('showOpenFilePicker' in window) {
+            // ========== Chrome/Edge: Echtes Überschreiben ==========
+            try {
+                // Schritt 1: Datei zum Lesen öffnen
+                const [fileHandle] = await window.showOpenFilePicker({
+                    types: [{
+                        description: 'CSV Dateien',
+                        accept: {'text/csv': ['.csv']}
+                    }],
+                    multiple: false
+                });
+
+                // Schritt 2: Datei lesen
+                const file = await fileHandle.getFile();
+                const oldContent = await file.text();
+
+                // Schritt 3: Alte Daten importieren (Merge)
+                const rows = oldContent.split(/\r?\n/).filter(x => x.trim().length > 0);
+                let imported = 0;
+
+                rows.forEach((row, i) => {
+                    if (i === 0 && row.toUpperCase().startsWith('TYPE,')) return;
+
+                    const cols = parseCsvRow(row);
+                    const type = (cols[0] || '').toUpperCase();
+                    const name = cols[1] || '';
+
+                    if (!name) return;
+
+                    let etf = etfs.find(x => x.name === name);
+                    if (!etf) {
+                        const cp = toNum(cols[5]) || 0;
+                        const ann = toNum(cols[6]) || 0;
+                        etf = {name, currentPrice: cp, annualAllowance: ann, tranches: [], sells: [], yearly: {}};
+                        etfs.push(etf);
+                    }
+
+                    if (type === 'BUY') {
+                        const date = cols[2] || '';
+                        const price = toNum(cols[3]);
+                        const qty = toNum(cols[4]);
+
+                        if (!date || price <= 0 || qty <= 0) return;
+
+                        const exists = etf.tranches.find(t =>
+                            t.date === date &&
+                            Math.abs(t.entry - price) < 0.01 &&
+                            Math.abs(t.qty - qty) < 0.0001
+                        );
+
+                        if (!exists) {
+                            etf.tranches.push({date, entry: price, qty, sold: 0, realized: 0});
+                            imported++;
+                        }
+
+                    } else if (type === 'SELL') {
+                        const date = cols[2] || '';
+                        const price = toNum(cols[3]);
+                        const qty = toNum(cols[4]);
+
+                        if (!date || price <= 0 || qty <= 0) return;
+
+                        const exists = etf.sells.find(s =>
+                            s.date === date &&
+                            Math.abs(s.price - price) < 0.01 &&
+                            Math.abs(s.qty - qty) < 0.0001
+                        );
+
+                        if (!exists) {
+                            etf.sells.push({date, price, qty});
+                            imported++;
+                        }
+                    }
+                });
+
+                // Schritt 4: Neue Daten generieren
+                const lines = ['Type,ETF,Date,Price,Qty,CurrentPrice,AnnualAllowance'];
+                etfs.forEach(e => {
+                    e.tranches.forEach(t => lines.push(['BUY', e.name, t.date || '', t.entry || 0, t.qty || 0, e.currentPrice || 0, e.annualAllowance || 0].map(csvEsc).join(',')));
+                    e.sells.forEach(s => lines.push(['SELL', e.name, s.date || '', s.price || 0, s.qty || 0, '', ''].map(csvEsc).join(',')));
+                });
+
+                const csvContent = lines.join('\n');
+
+                // Schritt 5: ÜBERSCHREIBEN
+                const writable = await fileHandle.createWritable();
+                await writable.write(csvContent);
+                await writable.close();
+
+                computeAndRenderAll();
+
+                showToast(`✅ Datei überschrieben! ${imported} neue Einträge.`);
+                alert(`✅ Datei erfolgreich überschrieben!\n\n` +
+                    `• Datei: ${file.name}\n` +
+                    `• Neue Einträge: ${imported}\n` +
+                    `• Gesamt: ${lines.length - 1} Transaktionen`);
+
+            } catch (err) {
+                if (err.name === 'AbortError') {
+                    // Nutzer hat abgebrochen
+                    return;
+                }
+                console.error('Fehler:', err);
+                alert('❌ Fehler: ' + err.message);
+            }
+
+        } else {
+            // ========== Andere Browser: Fallback ==========
+            alert('⚠️ Ihr Browser unterstützt keine automatische Überschreibung.\n\n' +
+                'Bitte wählen Sie beim Speichern die alte Datei aus und bestätigen Sie "Überschreiben".\n\n' +
+                'Unterstützte Browser: Chrome, Edge (Desktop)');
+
+            // Normaler Export
+            const lines = ['Type,ETF,Date,Price,Qty,CurrentPrice,AnnualAllowance'];
+            etfs.forEach(e => {
+                e.tranches.forEach(t => lines.push(['BUY', e.name, t.date || '', t.entry || 0, t.qty || 0, e.currentPrice || 0, e.annualAllowance || 0].map(csvEsc).join(',')));
+                e.sells.forEach(s => lines.push(['SELL', e.name, s.date || '', s.price || 0, s.qty || 0, '', ''].map(csvEsc).join(',')));
+            });
+
+            const csvContent = lines.join('\n');
+            const blob = new Blob([csvContent], {type: 'text/csv;charset=utf-8;'});
+            const fileName = 'etf_export_' + new Date().toISOString().split('T')[0] + '.csv';
+
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            showToast('✅ CSV exportiert: ' + fileName);
+        }
+    });
+
+
+    function csvEsc(v) {
+        if (v == null) return '""';
+        return `"${String(v).replace(/"/g, '""')}"`;
+    }
+
+    document.getElementById('importCsvInput').addEventListener('change', function (e) {
+        const f = e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = function (ev) {
+            const rows = ev.target.result.split(/\r?\n/).filter(x => x.trim().length > 0);
+            let errors = 0;
+            rows.forEach((row, i) => {
+                if (i === 0 && row.toUpperCase().startsWith('TYPE,')) return;
+                const cols = parseCsvRow(row);
+                const type = (cols[0] || '').toUpperCase();
+                const name = cols[1] || '';
+                if (!name) {
+                    errors++;
+                    return;
+                }
+                let etf = etfs.find(x => x.name === name);
+                if (!etf) {
+                    const cp = toNum(cols[5]) || 0;
+                    const ann = toNum(cols[6]) || 0;
+                    etf = {name, currentPrice: cp, annualAllowance: ann, tranches: [], sells: [], yearly: {}};
+                    etfs.push(etf);
+                }
+                if (type === 'BUY') {
+                    const date = cols[2] || '';
+                    const price = toNum(cols[3]);
+                    const qty = toNum(cols[4]);
+                    if (!date || price <= 0 || qty <= 0) {
+                        errors++;
+                        return;
+                    }
+                    etf.tranches.push({date, entry: price, qty, sold: 0, realized: 0});
+                } else if (type === 'SELL') {
+                    const date = cols[2] || '';
+                    const price = toNum(cols[3]);
+                    const qty = toNum(cols[4]);
+                    if (!date || price <= 0 || qty <= 0) {
+                        errors++;
+                        return;
+                    }
+                    etf.sells.push({date, price, qty});
+                } else {
+                    errors++;
+                }
+            });
+            computeAndRenderAll();
+            if (errors) alert(errors + ' Zeilen konnten nicht importiert werden (Formatfehler)');
+        };
+        r.readAsText(f);
+    });
+
+    function parseCsvRow(row) {
+        const out = [];
+        let cur = '', inQ = false;
+        for (let i = 0; i < row.length; i++) {
+            const ch = row[i];
+            if (inQ) {
+                if (ch === '"' && row[i + 1] === '"') {
+                    cur += '"';
+                    i++;
+                    continue;
+                }
+                if (ch === '"') {
+                    inQ = false;
+                    continue;
+                }
+                cur += ch;
+            } else {
+                if (ch === '"') {
+                    inQ = true;
+                    continue;
+                }
+                if (ch === ',') {
+                    out.push(cur);
+                    cur = '';
+                    continue;
+                }
+                cur += ch;
+            }
+        }
+        out.push(cur);
+        return out;
+    }
+
+    // ========== SPARPLAN-SIMULATOR - START ==========
+    let chartSP = null;
+
+    // Kurs-Berechnung mit erwarteter Rendite
+    function getHistoricalPrice(etf, date, annualReturnPercent = null) {
+        if (!etf.tranches || etf.tranches.length === 0) {
+            return etf.currentPrice;
+        }
+
+        const sortedTranches = [...etf.tranches].sort((a, b) => new Date(a.date) - new Date(b.date));
+        const firstTranche = sortedTranches[0];
+
+        const targetDate = new Date(date);
+        const firstDate = new Date(firstTranche.date);
+
+        // Berechne Zeitraum in Jahren
+        const daysFromFirst = (targetDate - firstDate) / (1000 * 60 * 60 * 24);
+        const yearsFromFirst = daysFromFirst / 365.25;
+
+        if (yearsFromFirst < 0) {
+            return firstTranche.entry;
+        }
+
+        // Bestimme Rendite
+        let annualReturn;
+
+        if (annualReturnPercent !== null && annualReturnPercent !== undefined) {
+            // Nutzer hat Rendite angegeben
+            annualReturn = annualReturnPercent / 100;
+        } else {
+            // Berechne aus historischen Daten
+            const today = new Date();
+            const daysToToday = (today - firstDate) / (1000 * 60 * 60 * 24);
+            const yearsToToday = daysToToday / 365.25;
+
+            if (yearsToToday > 0 && etf.currentPrice > 0) {
+                const totalReturn = (etf.currentPrice - firstTranche.entry) / firstTranche.entry;
+                annualReturn = Math.pow(1 + totalReturn, 1 / yearsToToday) - 1;
+            } else {
+                annualReturn = 0.07; // Default: 7% p.a.
+            }
+        }
+
+        // Wende exponentielle Rendite an (Zinseszins!)
+        const priceAtDate = firstTranche.entry * Math.pow(1 + annualReturn, yearsFromFirst);
+
+        return priceAtDate;
+    }
+
+
+    function simulateSavingsPlan() {
+        const etfIdx = +document.getElementById('spEtf').value;
+        const amount = toNum(document.getElementById('spAmount').value);
+        const startDate = document.getElementById('spStartDate').value;
+        const endDate = document.getElementById('spEndDate').value;
+        const dayOfMonth = +document.getElementById('spDayOfMonth').value || 1;
+        const expectedReturn = toNum(document.getElementById('spExpectedReturn').value);
+
+        const resultDiv = document.getElementById('spResult');
+        resultDiv.innerHTML = '';
+
+        if (isNaN(etfIdx) || !etfs[etfIdx] || amount <= 0 || !startDate || !endDate) {
+            resultDiv.innerHTML = '<div class="error">❌ Bitte füllen Sie alle Felder aus!</div>';
+            return;
+        }
+
+        const etf = etfs[etfIdx];
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+
+        if (start >= end) {
+            resultDiv.innerHTML = '<div class="error">❌ Startdatum muss vor Enddatum liegen</div>';
+            return;
+        }
+
+        // ========== Analyse bestehender Käufe ==========
+        let existingPurchases = [];
+        let historicalInvested = 0;
+        let historicalShares = 0;
+
+        if (etf.tranches && etf.tranches.length > 0) {
+            const sortedTranches = [...etf.tranches].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            sortedTranches.forEach(tr => {
+                const trDate = new Date(tr.date);
+                if (trDate >= start && trDate <= end) {
+                    existingPurchases.push({
+                        date: tr.date,
+                        price: tr.entry,
+                        shares: tr.qty,
+                        amount: tr.entry * tr.qty,
+                        isExisting: true
+                    });
+                    historicalInvested += tr.entry * tr.qty;
+                    historicalShares += tr.qty;
+                }
+            });
+        }
+
+        // ========== Generiere neue monatliche Käufe ==========
+        const purchases = [];
+        let currentDate = new Date(start);
+        currentDate.setDate(Math.min(dayOfMonth, 28));
+
+        let totalInvested = historicalInvested;
+        let totalShares = historicalShares;
+
+        while (currentDate <= end) {
+            const dateStr = currentDate.toISOString().split('T')[0];
+
+            // Prüfe ob bereits ein Kauf an diesem Datum existiert
+            const existingAtDate = existingPurchases.find(p => p.date === dateStr);
+
+            if (existingAtDate) {
+                // Nutze bestehenden Kauf
+                purchases.push(existingAtDate);
+            } else {
+                // Simuliere neuen Kauf mit Rendite
+                const price = getHistoricalPrice(etf, dateStr, expectedReturn);
+                const shares = amount / price;
+
+                purchases.push({
+                    date: dateStr,
+                    price: price,
+                    shares: shares,
+                    amount: amount,
+                    isExisting: false
+                });
+
+                totalInvested += amount;
+                totalShares += shares;
+            }
+
+            currentDate.setMonth(currentDate.getMonth() + 1);
+        }
+
+        // Sortiere alle Käufe chronologisch
+        purchases.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        // ========== WICHTIG: Bei Zukunfts-Simulation Endkurs verwenden ==========
+        const today = new Date();
+        const isSimulatingFuture = end > today;
+
+        let finalPrice;
+        if (isSimulatingFuture) {
+            // Zukunft: Berechne Kurs am Enddatum mit Rendite
+            finalPrice = getHistoricalPrice(etf, endDate, expectedReturn);
+        } else {
+            // Vergangenheit: Nutze aktuellen Kurs
+            finalPrice = etf.currentPrice;
+        }
+
+        const currentValue = totalShares * finalPrice;
+        const profit = currentValue - totalInvested;
+        const profitPercent = totalInvested > 0 ? (profit / totalInvested * 100) : 0;
+        const avgPrice = totalInvested / totalShares;
+
+        // Speichere für "Käufe generieren" Button
+        window.lastSavingsPlanSimulation = {
+            etfIdx,
+            purchases: purchases.filter(p => !p.isExisting), // Nur neue Käufe
+            allPurchases: purchases // Alle für Anzeige
+        };
+
+        renderSavingsPlanResult(etf, purchases, totalInvested, totalShares, currentValue, profit, profitPercent, avgPrice, existingPurchases.length, finalPrice, isSimulatingFuture);
+    }
+
+
+
+    function renderSavingsPlanResult(etf, purchases, totalInvested, totalShares, currentValue, profit, profitPercent, avgPrice, existingCount, finalPrice, isSimulatingFuture) {
+
+        const resultDiv = document.getElementById('spResult');
+
+        let html = '<div class="card" style="background: rgba(255,255,255,0.02); padding: 14px;">';
+        html += `<h3 style="margin-bottom: 12px;">📊 Simulationsergebnis für ${etf.name}</h3>`;
+
+        // Info über bestehende Käufe
+        if (existingCount > 0) {
+            html += `<div class="card" style="background: rgba(62, 160, 255, 0.05); padding: 10px; margin-bottom: 12px;">`;
+            html += `<div class="small" style="line-height: 1.5;">`;
+            html += `<strong>ℹ️ Hinweis:</strong> ${existingCount} bestehende Käufe wurden berücksichtigt. `;
+            html += `Nur neue Käufe werden beim "Buchen" hinzugefügt.`;
+            html += `</div></div>`;
+        }
+
+        // Kennzahlen Grid
+        html += '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px;">';
+
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+        <div class="small" style="color: var(--muted);">Anzahl Käufe</div>
+        <div style="font-size: 20px; font-weight: 600;">${purchases.length}</div>
+    </div>`;
+
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+        <div class="small" style="color: var(--muted);">Gesamt investiert</div>
+        <div style="font-size: 20px; font-weight: 600;">${fmt(totalInvested, 2)} €</div>
+    </div>`;
+
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+        <div class="small" style="color: var(--muted);">Anteile gesamt</div>
+        <div style="font-size: 20px; font-weight: 600;">${fmt(totalShares, 4)}</div>
+    </div>`;
+
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+        <div class="small" style="color: var(--muted);">Ø Kaufpreis</div>
+        <div style="font-size: 20px; font-weight: 600;">${fmt(avgPrice, 2)} €</div>
+    </div>`;
+
+        // Zeige korrekten Kurs (heute oder Enddatum)
+        const displayPrice = finalPrice || etf.currentPrice;
+        const priceLabel = isSimulatingFuture ? 'Kurs am Enddatum' : 'Aktueller Kurs';
+
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+        <div class="small" style="color: var(--muted);">${priceLabel}</div>
+        <div style="font-size: 20px; font-weight: 600;">${fmt(displayPrice, 2)} €</div>
+    </div>`;
+
+        const valueLabel = isSimulatingFuture
+            ? 'Portfolio-Wert am Enddatum'
+            : 'Aktueller Portfolio-Wert';
+
+        html += `<div class="card" style="padding: 10px; background: rgba(62, 160, 255, 0.05);">
+        <div class="small" style="color: var(--muted);">${valueLabel}</div>
+        <div style="font-size: 20px; font-weight: 600;">${fmt(currentValue, 2)} €</div>
+        ${isSimulatingFuture ? '<div class="small" style="color: var(--muted);">Simuliert</div>' : ''}
+    </div>`;
+
+
+        // Zeige verwendete Rendite
+        const usedReturn = toNum(document.getElementById('spExpectedReturn').value);
+        html += `<div class="card" style="padding: 10px; background: rgba(125, 211, 252, 0.05);">
+        <div class="small" style="color: var(--muted);">Verwendete Rendite</div>
+        <div style="font-size: 20px; font-weight: 600; color: var(--accent-2);">${fmt(usedReturn, 2)}% p.a.</div>
+        <div class="small" style="color: var(--muted);">Für Simulation</div>
+    </div>`;
+
+
+        // Berechne annualisierte Rendite
+        let annualReturn = 0;
+        if (etf.tranches && etf.tranches.length > 0) {
+            const sortedTranches = [...etf.tranches].sort((a, b) => new Date(a.date) - new Date(b.date));
+            const firstDate = new Date(sortedTranches[0].date);
+            const today = new Date();
+            const years = (today - firstDate) / (1000 * 60 * 60 * 24 * 365.25);
+
+            if (years > 0) {
+                const totalReturn = (etf.currentPrice - sortedTranches[0].entry) / sortedTranches[0].entry;
+                annualReturn = (Math.pow(1 + totalReturn, 1 / years) - 1) * 100;
+            }
+        }
+
+        html += `<div class="card" style="padding: 10px; background: rgba(125, 211, 252, 0.05);">
+        <div class="small" style="color: var(--muted);">Rendite p.a.</div>
+        <div style="font-size: 20px; font-weight: 600; color: var(--accent-2);">${fmt(annualReturn, 2)}%</div>
+        <div class="small" style="color: var(--muted);">Historisch berechnet</div>
+    </div>`;
+
+        const profitColor = profit >= 0 ? 'var(--success)' : 'var(--danger)';
+        const profitBg = profit >= 0 ? 'rgba(45, 212, 191, 0.05)' : 'rgba(251, 113, 133, 0.05)';
+
+        html += `<div class="card" style="padding: 10px; background: ${profitBg};">
+        <div class="small" style="color: var(--muted);">Gewinn/Verlust</div>
+        <div style="font-size: 20px; font-weight: 600; color: ${profitColor};">${profit >= 0 ? '+' : ''}${fmt(profit, 2)} €</div>
+        <div class="small" style="color: ${profitColor}; font-weight: 600;">${profitPercent >= 0 ? '+' : ''}${fmt(profitPercent, 2)}%</div>
+    </div>`;
+
+        html += '</div>'; // Ende Grid
+
+        // Käufe-Tabelle mit Kennzeichnung
+        html += '<div style="margin-top: 14px;"><strong>📋 Käufe (chronologisch):</strong></div>';
+        html += '<div style="max-height: 300px; overflow-y: auto; margin-top: 8px; border: 1px solid var(--border); border-radius: 8px;">';
+        html += '<table style="width: 100%; font-size: 12px;">';
+        html += '<thead style="position: sticky; top: 0; background: var(--card);"><tr><th>Status</th><th>Datum</th><th>Kurs (€)</th><th>Sparrate (€)</th><th>Anteile</th><th>Kumuliert (€)</th></tr></thead><tbody>';
+
+        let cumulative = 0;
+        purchases.forEach(p => {
+            cumulative += p.amount;
+            const statusIcon = p.isExisting ? '✅' : '🆕';
+            const statusText = p.isExisting ? 'Vorhanden' : 'Neu';
+            const rowStyle = p.isExisting ? 'background: rgba(45, 212, 191, 0.05);' : '';
+
+            html += `<tr style="${rowStyle}">
+            <td title="${statusText}">${statusIcon}</td>
+            <td>${p.date}</td>
+            <td>${fmt(p.price, 2)}</td>
+            <td>${fmt(p.amount, 2)}</td>
+            <td>${fmt(p.shares, 4)}</td>
+            <td style="color: var(--muted);">${fmt(cumulative, 2)}</td>
+        </tr>`;
+        });
+
+        html += '</tbody></table></div>';
+
+        // Hinweis
+        html += '<div class="card" style="background: rgba(62, 160, 255, 0.05); padding: 10px; margin-top: 14px;">';
+        html += '<div class="small" style="line-height: 1.5;">';
+        html += '<strong>💡 Cost-Average-Effekt:</strong><br>';
+        html += `• Durchschnittlicher Kaufpreis: <strong>${fmt(avgPrice, 2)} €</strong><br>`;
+        html += `• Aktueller Kurs: <strong>${fmt(etf.currentPrice, 2)} €</strong><br>`;
+        html += `• Differenz: <strong>${fmt(etf.currentPrice - avgPrice, 2)} €</strong> pro Anteil (${fmt(((etf.currentPrice - avgPrice) / avgPrice * 100), 2)}%)`;
+        html += '</div></div>';
+
+        html += '</div>'; // Ende Haupt-Card
+
+        // Chart-Container
+        html += '<div class="card" style="background: rgba(255,255,255,0.01); padding: 14px; margin-top: 14px;">';
+        html += '<h3 style="margin-bottom: 12px;">📈 Entwicklung über Zeit</h3>';
+        html += '<div style="height: 300px;"><canvas id="chartSavingsPlan"></canvas></div>';
+        html += '</div>';
+
+        resultDiv.innerHTML = html;
+
+        // Chart rendern
+        setTimeout(() => {
+            const expectedReturn = toNum(document.getElementById('spExpectedReturn').value);
+            renderSavingsPlanChart(purchases, etf, finalPrice, expectedReturn);
+        }, 100);
+    }
+
+
+    // Chart: Sparplan-Entwicklung über Zeit (KORRIGIERT)
+    function renderSavingsPlanChart(purchases, etf, finalPrice, expectedReturn) {
+        const canvas = document.getElementById('chartSavingsPlan');
+        if (!canvas) return;
+
+        // Bereite Daten vor
+        const labels = [];
+        const investedData = [];
+        const valueData = [];
+
+        let cumulativeInvested = 0;
+        let cumulativeShares = 0;
+
+        purchases.forEach((p, index) => {
+            cumulativeInvested += p.amount;
+            cumulativeShares += p.shares;
+
+            labels.push(p.date);
+            investedData.push(cumulativeInvested);
+
+            // WICHTIG: Berechne Wert mit dem Kurs ZUM ZEITPUNKT DES KAUFS
+            // Das zeigt die realistische Entwicklung
+            const valueAtThisPoint = cumulativeShares * p.price;
+            valueData.push(valueAtThisPoint);
+        });
+
+        // Zerstöre alten Chart
+        if (chartSP) chartSP.destroy();
+
+        // Erstelle neuen Chart
+        chartSP = new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Investiert (€)',
+                        data: investedData,
+                        borderColor: '#3ea0ff',
+                        backgroundColor: 'rgba(62, 160, 255, 0.1)',
+                        fill: false,
+                        tension: 0.1,
+                        borderWidth: 2,
+                        pointRadius: 0
+                    },
+                    {
+                        label: 'Portfolio-Wert (€)',
+                        data: valueData,
+                        borderColor: '#2dd4bf',
+                        backgroundColor: 'rgba(45, 212, 191, 0.1)',
+                        fill: true,
+                        tension: 0.1,
+                        borderWidth: 2,
+                        pointRadius: 0
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: {
+                            color: '#e6f0f6',
+                            font: { size: 12 }
+                        }
+                    },
+                    tooltip: {
+                        backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                        titleColor: '#e6f0f6',
+                        bodyColor: '#e6f0f6',
+                        borderColor: '#3ea0ff',
+                        borderWidth: 1,
+                        callbacks: {
+                            title: function(context) {
+                                return 'Datum: ' + context[0].label;
+                            },
+                            label: function(context) {
+                                return context.dataset.label + ': ' + fmt(context.parsed.y, 2) + ' €';
+                            },
+                            afterBody: function(context) {
+                                const index = context[0].dataIndex;
+                                const invested = investedData[index];
+                                const value = valueData[index];
+                                const profit = value - invested;
+                                const profitPercent = invested > 0 ? (profit / invested * 100) : 0;
+
+                                return [
+                                    '',
+                                    'Gewinn: ' + fmt(profit, 2) + ' €',
+                                    'Rendite: ' + fmt(profitPercent, 2) + '%'
+                                ];
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: {
+                            color: '#9fb3c8',
+                            maxRotation: 45,
+                            minRotation: 45,
+                            maxTicksLimit: 12,
+                            font: { size: 10 }
+                        },
+                        grid: {
+                            color: 'rgba(255,255,255,0.05)',
+                            drawBorder: false
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            color: '#9fb3c8',
+                            font: { size: 11 },
+                            callback: function(value) {
+                                if (value >= 1000000) {
+                                    return (value / 1000000).toFixed(1) + 'M €';
+                                } else if (value >= 1000) {
+                                    return (value / 1000).toFixed(0) + 'k €';
+                                }
+                                return fmt(value, 0) + ' €';
+                            }
+                        },
+                        grid: {
+                            color: 'rgba(255,255,255,0.05)',
+                            drawBorder: false
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+
+    // Käufe tatsächlich buchen
+    function generateSavingsPlanPurchases() {
+        if (!window.lastSavingsPlanSimulation) {
+            alert('❌ Bitte führen Sie zuerst eine Simulation durch!');
+            return;
+        }
+
+        const {etfIdx, purchases} = window.lastSavingsPlanSimulation;
+        const etf = etfs[etfIdx];
+
+        if (!etf) {
+            alert('❌ ETF nicht gefunden!');
+            return;
+        }
+
+        // Berechne Gesamtsumme
+        const totalAmount = purchases.reduce((sum, p) => sum + p.amount, 0);
+        const totalShares = purchases.reduce((sum, p) => sum + p.shares, 0);
+
+        // Bestätigungs-Dialog
+        const confirmMsg = `Möchten Sie ${purchases.length} Käufe für "${etf.name}" wirklich buchen?\n\n` +
+            `📊 Zusammenfassung:\n` +
+            `• Anzahl Käufe: ${purchases.length}\n` +
+            `• Gesamtinvestition: ${fmt(totalAmount, 2)} €\n` +
+            `• Anteile gesamt: ${fmt(totalShares, 4)}\n` +
+            `• Zeitraum: ${purchases[0].date} bis ${purchases[purchases.length - 1].date}\n\n` +
+            `⚠️ Diese Aktion kann nicht rückgängig gemacht werden!`;
+
+        if (!confirm(confirmMsg)) return;
+
+        // Füge alle Käufe hinzu
+        let addedCount = 0;
+        purchases.forEach(p => {
+            etf.tranches.push({
+                date: p.date,
+                entry: p.price,
+                qty: p.shares,
+                sold: 0,
+                realized: 0
+            });
+            addedCount++;
+        });
+
+        // Sortiere Tranchen nach Datum (wichtig für FIFO!)
+        etf.tranches.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        // Aktualisiere alles
+        computeAndRenderAll();
+
+        // Erfolgsmeldung
+        showToast(`✅ ${addedCount} Käufe erfolgreich gebucht!`, 4000);
+
+        // Lösche Simulation
+        delete window.lastSavingsPlanSimulation;
+        document.getElementById('spResult').innerHTML = '';
+
+        // Wechsle zum Transaktionen-Tab
+        setTimeout(() => {
+            openTab('transactions');
+            document.getElementById('transEtfSelect').value = etfIdx;
+            renderTransactions();
+        }, 500);
+    }
+
+    // Vergleich: Sparplan vs. Einmalanlage mit Chart
+    function compareSavingsPlanVsLumpSum() {
+        const etfIdx = +document.getElementById('spEtf').value;
+        const amount = toNum(document.getElementById('spAmount').value);
+        const startDate = document.getElementById('spStartDate').value;
+        const endDate = document.getElementById('spEndDate').value;
+        const dayOfMonth = +document.getElementById('spDayOfMonth').value || 1;
+
+        if (isNaN(etfIdx) || !etfs[etfIdx] || amount <= 0 || !startDate || !endDate) {
+            alert('❌ Bitte füllen Sie alle Felder aus!');
+            return;
+        }
+
+        const etf = etfs[etfIdx];
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+
+        if (start >= end) {
+            alert('❌ Startdatum muss vor Enddatum liegen!');
+            return;
+        }
+
+        // ========== SPARPLAN berechnen ==========
+        let currentDate = new Date(start);
+        currentDate.setDate(Math.min(dayOfMonth, 28));
+
+        let spTotalInvested = 0;
+        let spTotalShares = 0;
+        const spMonthlyData = [];
+
+        while (currentDate <= end) {
+            const dateStr = currentDate.toISOString().split('T')[0];
+            const price = getHistoricalPrice(etf, dateStr);
+            const shares = amount / price;
+
+            spTotalInvested += amount;
+            spTotalShares += shares;
+
+            spMonthlyData.push({
+                date: dateStr,
+                invested: spTotalInvested,
+                shares: spTotalShares,
+                value: spTotalShares * etf.currentPrice
+            });
+
+            currentDate.setMonth(currentDate.getMonth() + 1);
+        }
+
+        const spFinalValue = spTotalShares * etf.currentPrice;
+        const spProfit = spFinalValue - spTotalInvested;
+        const spProfitPercent = spTotalInvested > 0 ? (spProfit / spTotalInvested * 100) : 0;
+
+        // ========== EINMALANLAGE berechnen ==========
+        const lumpSumAmount = spTotalInvested; // Gleicher Gesamtbetrag
+        const startPrice = getHistoricalPrice(etf, startDate);
+        const lsShares = lumpSumAmount / startPrice;
+        const lsFinalValue = lsShares * etf.currentPrice;
+        const lsProfit = lsFinalValue - lumpSumAmount;
+        const lsProfitPercent = lumpSumAmount > 0 ? (lsProfit / lumpSumAmount * 100) : 0;
+
+        // ========== Ergebnis anzeigen ==========
+        const comparisonArea = document.getElementById('spComparisonArea');
+        comparisonArea.style.display = 'block';
+
+        // Vergleichs-Tabelle vor dem Chart
+        let html = '<div class="card" style="background: rgba(255,255,255,0.02); padding: 14px; margin-bottom: 14px;">';
+        html += '<h3 style="margin-bottom: 12px;">📊 Vergleich der Strategien</h3>';
+
+        html += '<table style="width: 100%; font-size: 13px;">';
+        html += '<thead><tr><th>Strategie</th><th>Investiert (€)</th><th>Anteile</th><th>Ø Preis (€)</th><th>Wert (€)</th><th>Gewinn (€)</th><th>Rendite (%)</th></tr></thead>';
+        html += '<tbody>';
+
+        // Sparplan-Zeile
+        const spColor = spProfit >= 0 ? 'var(--success)' : 'var(--danger)';
+        html += `<tr style="background: rgba(62, 160, 255, 0.05);">
+        <td style="font-weight: 600;">💰 Sparplan</td>
+        <td>${fmt(spTotalInvested, 2)}</td>
+        <td>${fmt(spTotalShares, 4)}</td>
+        <td>${fmt(spTotalInvested / spTotalShares, 2)}</td>
+        <td>${fmt(spFinalValue, 2)}</td>
+        <td style="color: ${spColor}; font-weight: 600;">${spProfit >= 0 ? '+' : ''}${fmt(spProfit, 2)}</td>
+        <td style="color: ${spColor}; font-weight: 600;">${spProfitPercent >= 0 ? '+' : ''}${fmt(spProfitPercent, 2)}%</td>
+    </tr>`;
+
+        // Einmalanlage-Zeile
+        const lsColor = lsProfit >= 0 ? 'var(--success)' : 'var(--danger)';
+        html += `<tr style="background: rgba(125, 211, 252, 0.05);">
+        <td style="font-weight: 600;">🎯 Einmalanlage</td>
+        <td>${fmt(lumpSumAmount, 2)}</td>
+        <td>${fmt(lsShares, 4)}</td>
+        <td>${fmt(startPrice, 2)}</td>
+        <td>${fmt(lsFinalValue, 2)}</td>
+        <td style="color: ${lsColor}; font-weight: 600;">${lsProfit >= 0 ? '+' : ''}${fmt(lsProfit, 2)}</td>
+        <td style="color: ${lsColor}; font-weight: 600;">${lsProfitPercent >= 0 ? '+' : ''}${fmt(lsProfitPercent, 2)}%</td>
+    </tr>`;
+
+        // Differenz-Zeile
+        const diff = spProfit - lsProfit;
+        const diffColor = diff >= 0 ? 'var(--success)' : 'var(--danger)';
+        html += `<tr style="background: rgba(255,255,255,0.03); font-weight: 700; border-top: 2px solid var(--border);">
+        <td>📈 Differenz</td>
+        <td colspan="4"></td>
+        <td style="color: ${diffColor}; font-size: 15px;">${diff >= 0 ? '+' : ''}${fmt(diff, 2)}</td>
+        <td style="color: ${diffColor}; font-size: 15px;">${diff >= 0 ? '+' : ''}${fmt(spProfitPercent - lsProfitPercent, 2)}%</td>
+    </tr>`;
+
+        html += '</tbody></table>';
+
+        // Interpretation
+        html += '<div class="card" style="background: rgba(62, 160, 255, 0.05); padding: 10px; margin-top: 12px;">';
+        html += '<div class="small" style="line-height: 1.5;">';
+        html += '<strong>💡 Interpretation:</strong><br>';
+
+        if (diff > 0) {
+            html += `✅ Der <strong>Sparplan</strong> hätte ${fmt(diff, 2)} € mehr Gewinn gebracht!<br>`;
+            html += `→ Cost-Average-Effekt hat sich ausgezahlt (Kurs ist gestiegen)`;
+        } else if (diff < 0) {
+            html += `⚠️ Die <strong>Einmalanlage</strong> hätte ${fmt(Math.abs(diff), 2)} € mehr Gewinn gebracht!<br>`;
+            html += `→ Bei steigenden Kursen ist Einmalanlage oft besser`;
+        } else {
+            html += `➡️ Beide Strategien haben das gleiche Ergebnis erzielt`;
+        }
+
+        html += '</div></div>';
+        html += '</div>';
+
+        // Füge vor dem Chart ein
+        const chartContainer = document.getElementById('spComparisonArea');
+        chartContainer.insertAdjacentHTML('afterbegin', html);
+
+        // ========== Chart rendern ==========
+        renderComparisonChart(spMonthlyData, lumpSumAmount, lsShares, etf);
+    }
+
+    // Chart: Sparplan vs. Einmalanlage
+    function renderComparisonChart(spMonthlyData, lumpSumAmount, lsShares, etf) {
+        const labels = spMonthlyData.map(d => d.date);
+        const spValues = spMonthlyData.map(d => d.value);
+
+        // Einmalanlage: konstante Anzahl Shares, Wert ändert sich mit Kurs
+        const lsValues = spMonthlyData.map(d => lsShares * etf.currentPrice);
+
+        const ctx = document.getElementById('chartSavingsPlan');
+        if (!ctx) return;
+
+        if (chartSP) chartSP.destroy();
+
+        chartSP = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Sparplan (Wert)',
+                        data: spValues,
+                        borderColor: '#3ea0ff',
+                        backgroundColor: 'rgba(62, 160, 255, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    },
+                    {
+                        label: 'Einmalanlage (Wert)',
+                        data: lsValues,
+                        borderColor: '#2dd4bf',
+                        backgroundColor: 'rgba(45, 212, 191, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: {color: '#e6f0f6'}
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function (context) {
+                                return context.dataset.label + ': ' + fmt(context.parsed.y, 2) + ' €';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: {
+                            color: '#9fb3c8',
+                            maxRotation: 45,
+                            minRotation: 45
+                        },
+                        grid: {color: 'rgba(255,255,255,0.05)'}
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            color: '#9fb3c8',
+                            callback: function (value) {
+                                return fmt(value, 0) + ' €';
+                            }
+                        },
+                        grid: {color: 'rgba(255,255,255,0.05)'}
+                    }
+                }
+            }
+        });
+    }
+
+    // Event-Listener für Sparplan-Simulator
+    document.getElementById('spSimulateBtn').addEventListener('click', () => {
+        simulateSavingsPlan();
+    });
+
+    document.getElementById('spGenerateBtn').addEventListener('click', () => {
+        generateSavingsPlanPurchases();
+    });
+
+    document.getElementById('spCompareBtn').addEventListener('click', () => {
+        compareSavingsPlanVsLumpSum();
+    });
+
+    // ETF-Select für Sparplan befüllen (wird bei jedem Render aufgerufen)
+    function fillSavingsPlanEtfSelect() {
+        const select = document.getElementById('spEtf');
+        if (!select) return;
+
+        select.innerHTML = '';
+
+        if (etfs.length === 0) {
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = 'Bitte erst ETF hinzufügen';
+            select.appendChild(option);
+            return;
+        }
+
+        etfs.forEach((e, i) => {
+            const option = document.createElement('option');
+            option.value = i;
+            option.textContent = `${e.name} (${fmt(e.currentPrice, 2)} €)`;
+            select.appendChild(option);
+        });
+    }
+
+    // Standard-Datumswerte setzen beim Laden
+    function initSavingsPlanDates() {
+        const startInput = document.getElementById('spStartDate');
+        const endInput = document.getElementById('spEndDate');
+
+        if (!startInput || !endInput) return;
+
+        // Startdatum: vor 12 Monaten
+        const start = new Date();
+        start.setMonth(start.getMonth() - 12);
+        startInput.value = start.toISOString().split('T')[0];
+
+        // Enddatum: heute
+        const end = new Date();
+        endInput.value = end.toISOString().split('T')[0];
+    }
+
+    // Initialisierung beim Laden
+    initSavingsPlanDates();
+
+
+    // initial small seed (optional)
+    // etfs.push({ name:'MSCI World', currentPrice: 100, annualAllowance:1000, tranches:[{date:'2020-01-01',entry:80,qty:10,sold:0,realized:0}], sells:[], yearly:{} });
+    // computeAndRenderAll();
+
+    // expose computeAll globally
+    window.computeAndRenderAll = computeAndRenderAll;
+
+    // initial render
+    computeAndRenderAll();
+</script>
+</body>
+</html>
